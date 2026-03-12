@@ -1,8 +1,9 @@
-import { useState, useCallback, Suspense } from "react";
+import { useState, useCallback, Suspense, useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
 import { KeyboardControls } from "@react-three/drei";
 import GameScene from "@/components/GameScene";
 import HUD from "@/components/HUD";
+import { generateDefaultTrack, generateRandomTrack } from "@/lib/trackGenerator";
 
 enum Controls {
   forward = "forward",
@@ -30,6 +31,8 @@ export interface GameState {
   currentLapTime: number;
 }
 
+const DEFAULT_SEED = 0;
+
 export default function RacingGame() {
   const [gameState, setGameState] = useState<GameState>({
     lap: 0,
@@ -44,29 +47,53 @@ export default function RacingGame() {
   });
 
   const [showStart, setShowStart] = useState(true);
+  const [trackSeed, setTrackSeed] = useState(DEFAULT_SEED);
+  const [isRandomTrack, setIsRandomTrack] = useState(false);
+
+  const trackConfig = useMemo(() => {
+    if (!isRandomTrack) return generateDefaultTrack();
+    return generateRandomTrack(trackSeed);
+  }, [isRandomTrack, trackSeed]);
 
   const handleGameStateUpdate = useCallback((update: Partial<GameState>) => {
     setGameState((prev) => ({ ...prev, ...update }));
   }, []);
 
+  const resetGameState = (started: boolean) => ({
+    lap: 0,
+    totalLaps: 3,
+    speed: 0,
+    boosting: false,
+    raceStarted: started,
+    raceFinished: false,
+    elapsedTime: 0,
+    bestLapTime: null,
+    currentLapTime: 0,
+  });
+
   const handleStart = () => {
     setShowStart(false);
-    setGameState((prev) => ({ ...prev, raceStarted: true }));
+    setGameState(resetGameState(true));
   };
 
   const handleRestart = () => {
-    setGameState({
-      lap: 0,
-      totalLaps: 3,
-      speed: 0,
-      boosting: false,
-      raceStarted: true,
-      raceFinished: false,
-      elapsedTime: 0,
-      bestLapTime: null,
-      currentLapTime: 0,
-    });
+    setGameState(resetGameState(true));
     setShowStart(false);
+  };
+
+  const handleRandomTrack = () => {
+    const seed = Math.floor(Math.random() * 999999) + 1;
+    setTrackSeed(seed);
+    setIsRandomTrack(true);
+    setGameState(resetGameState(false));
+    setShowStart(true);
+  };
+
+  const handleDefaultTrack = () => {
+    setTrackSeed(DEFAULT_SEED);
+    setIsRandomTrack(false);
+    setGameState(resetGameState(false));
+    setShowStart(true);
   };
 
   return (
@@ -77,13 +104,12 @@ export default function RacingGame() {
           shadows
           style={{ background: "#1a1a2e" }}
           gl={{ antialias: true }}
-          onCreated={({ gl }) => {
-            gl.shadowMap.enabled = true;
-          }}
         >
           <Suspense fallback={null}>
             <GameScene
               raceStarted={gameState.raceStarted}
+              trackConfig={trackConfig}
+              trackSeed={isRandomTrack ? trackSeed : 42}
               onGameStateUpdate={handleGameStateUpdate}
             />
           </Suspense>
@@ -93,24 +119,48 @@ export default function RacingGame() {
 
         {showStart && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/70">
-            <div className="text-center">
+            <div className="text-center max-w-md px-4">
               <h1 className="text-6xl font-black text-yellow-400 mb-2 drop-shadow-lg tracking-tight">
                 TURBO RACE
               </h1>
-              <p className="text-white/80 text-lg mb-8">3 Laps · Speed Boosts · Full Throttle</p>
-              <div className="text-white/60 text-sm mb-8 space-y-1">
-                <p>W / ↑ — Accelerate</p>
-                <p>S / ↓ — Brake</p>
-                <p>A / ← — Turn Left</p>
-                <p>D / → — Turn Right</p>
-                <p className="text-yellow-300 mt-3">Drive over yellow pads for a speed boost!</p>
+              <p className="text-white/80 text-lg mb-6">3 Laps · Speed Boosts · Full Throttle</p>
+
+              {/* Track badge */}
+              <div className="mb-6 inline-block bg-white/10 rounded-xl px-4 py-2 border border-white/20">
+                <span className="text-white/60 text-xs uppercase tracking-widest mr-2">Track:</span>
+                <span className="text-yellow-300 font-bold text-sm">
+                  {isRandomTrack ? `Random #${trackSeed}` : "Classic Oval"}
+                </span>
               </div>
-              <button
-                onClick={handleStart}
-                className="px-10 py-4 bg-yellow-400 text-black font-black text-xl rounded-full hover:bg-yellow-300 active:scale-95 transition-all shadow-xl"
-              >
-                START RACE
-              </button>
+
+              <div className="text-white/60 text-sm mb-6 space-y-1">
+                <p>W / ↑ — Accelerate &nbsp; S / ↓ — Brake</p>
+                <p>A / ← — Turn Left &nbsp; D / → — Turn Right</p>
+                <p className="text-yellow-300 mt-2">Drive over yellow pads for a speed boost!</p>
+              </div>
+
+              <div className="flex flex-col gap-3 items-center">
+                <button
+                  onClick={handleStart}
+                  className="w-64 py-4 bg-yellow-400 text-black font-black text-xl rounded-full hover:bg-yellow-300 active:scale-95 transition-all shadow-xl"
+                >
+                  START RACE
+                </button>
+                <button
+                  onClick={handleRandomTrack}
+                  className="w-64 py-3 bg-purple-600 text-white font-bold text-base rounded-full hover:bg-purple-500 active:scale-95 transition-all shadow-lg border border-purple-400"
+                >
+                  🎲 Random Track
+                </button>
+                {isRandomTrack && (
+                  <button
+                    onClick={handleDefaultTrack}
+                    className="w-64 py-3 bg-white/10 text-white/80 font-medium text-sm rounded-full hover:bg-white/20 active:scale-95 transition-all border border-white/20"
+                  >
+                    Back to Classic Oval
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -126,19 +176,27 @@ export default function RacingGame() {
                 </span>
               </p>
               {gameState.bestLapTime !== null && (
-                <p className="text-white/80 text-lg mb-8">
+                <p className="text-white/80 text-lg mb-6">
                   Best Lap:{" "}
                   <span className="text-green-400 font-bold">
                     {formatTime(gameState.bestLapTime)}
                   </span>
                 </p>
               )}
-              <button
-                onClick={handleRestart}
-                className="px-10 py-4 bg-yellow-400 text-black font-black text-xl rounded-full hover:bg-yellow-300 active:scale-95 transition-all shadow-xl"
-              >
-                RACE AGAIN
-              </button>
+              <div className="flex flex-col gap-3 items-center">
+                <button
+                  onClick={handleRestart}
+                  className="w-56 py-4 bg-yellow-400 text-black font-black text-xl rounded-full hover:bg-yellow-300 active:scale-95 transition-all shadow-xl"
+                >
+                  RACE AGAIN
+                </button>
+                <button
+                  onClick={handleRandomTrack}
+                  className="w-56 py-3 bg-purple-600 text-white font-bold text-base rounded-full hover:bg-purple-500 active:scale-95 transition-all shadow-lg border border-purple-400"
+                >
+                  🎲 New Random Track
+                </button>
+              </div>
             </div>
           </div>
         )}
