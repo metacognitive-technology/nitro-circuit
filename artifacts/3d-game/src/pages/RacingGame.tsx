@@ -1,8 +1,10 @@
-import { useState, useCallback, useEffect, useRef, Suspense } from "react";
+import { useState, useCallback, useEffect, useRef, Suspense, useMemo } from "react";
+import * as THREE from "three";
 import GameScene from "@/components/GameScene";
 import type { OpponentInfo, OpponentState } from "@/components/GameScene";
 import HUD from "@/components/HUD";
 import { generateDefaultTrack, generateRandomTrack } from "@/lib/trackGenerator";
+import type { TrackConfig } from "@/lib/trackGenerator";
 import { gameSocket } from "@/lib/gameSocket";
 import { CAR_STYLE_LIST, CAR_STYLES, DEFAULT_COLORS } from "@/lib/carStyles";
 import type { CarStyle } from "@/lib/gameSocket";
@@ -35,6 +37,97 @@ const resetGame = (started: boolean): GameState => ({
   currentLapTime: 0,
 });
 
+// ─── Track minimap SVG ──────────────────────────────────────────
+function TrackMinimap({ trackConfig, size = 140 }: { trackConfig: TrackConfig; size?: number }) {
+  const PAD = 12;
+
+  const { pathD, boostDots, finishPt } = useMemo(() => {
+    const N = 120;
+    const pts = Array.from({ length: N + 1 }, (_, i) =>
+      trackConfig.curve.getPoint(i / N),
+    );
+
+    const xs = pts.map((p) => p.x);
+    const zs = pts.map((p) => p.z);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
+    const rangeX = maxX - minX || 1;
+    const rangeZ = maxZ - minZ || 1;
+    const innerSize = size - PAD * 2;
+    const scale = Math.min(innerSize / rangeX, innerSize / rangeZ);
+    const offX = PAD + (innerSize - rangeX * scale) / 2;
+    const offZ = PAD + (innerSize - rangeZ * scale) / 2;
+
+    const toSVG = (p: THREE.Vector3) => ({
+      x: offX + (p.x - minX) * scale,
+      y: offZ + (p.z - minZ) * scale,
+    });
+
+    const pathD =
+      pts
+        .map((p, i) => {
+          const { x, y } = toSVG(p);
+          return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
+        })
+        .join(" ") + " Z";
+
+    const boostDots = trackConfig.boostPads.map((b) => toSVG(b.position));
+    const finishPt = toSVG(trackConfig.finishLine.center);
+
+    return { pathD, boostDots, finishPt };
+  }, [trackConfig, size]);
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      style={{ filter: "drop-shadow(0 0 8px rgba(168,85,247,0.5))" }}
+    >
+      <rect width={size} height={size} rx={10} fill="#0f0f1e" opacity={0.9} />
+      {/* Track outline (wide) */}
+      <path
+        d={pathD}
+        fill="none"
+        stroke="#4a4a6a"
+        strokeWidth={9}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Track surface */}
+      <path
+        d={pathD}
+        fill="none"
+        stroke="#7c7c9a"
+        strokeWidth={5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Boost pads */}
+      {boostDots.map((d, i) => (
+        <circle key={i} cx={d.x} cy={d.y} r={3.5} fill="#facc15" opacity={0.9} />
+      ))}
+      {/* Finish line */}
+      <circle
+        cx={finishPt.x}
+        cy={finishPt.y}
+        r={5}
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth={2}
+      />
+      <circle cx={finishPt.x} cy={finishPt.y} r={2} fill="#ffffff" />
+      {/* Legend */}
+      <circle cx={PAD + 4} cy={size - PAD + 2} r={3} fill="#facc15" />
+      <text x={PAD + 10} y={size - PAD + 6} fontSize="7" fill="#ffffff99" fontFamily="monospace">
+        boost
+      </text>
+    </svg>
+  );
+}
+
 export default function RacingGame() {
   // Screens
   const [screen, setScreen] = useState<Screen>("menu");
@@ -43,7 +136,10 @@ export default function RacingGame() {
   // Track
   const [isRandomTrack, setIsRandomTrack] = useState(false);
   const [trackSeed, setTrackSeed] = useState(DEFAULT_SEED);
-  const trackConfig = isRandomTrack ? generateRandomTrack(trackSeed) : generateDefaultTrack();
+  const trackConfig = useMemo(
+    () => (isRandomTrack ? generateRandomTrack(trackSeed) : generateDefaultTrack()),
+    [isRandomTrack, trackSeed],
+  );
 
   // Car customization
   const [carColor, setCarColor] = useState("#e53e3e");
@@ -65,11 +161,7 @@ export default function RacingGame() {
   const [pendingStart, setPendingStart] = useState(false);
 
   const modeRef = useRef(mode);
-  const trackSeedRef = useRef(trackSeed);
-  const isRandomRef = useRef(isRandomTrack);
   useEffect(() => { modeRef.current = mode; }, [mode]);
-  useEffect(() => { trackSeedRef.current = trackSeed; }, [trackSeed]);
-  useEffect(() => { isRandomRef.current = isRandomTrack; }, [isRandomTrack]);
 
   // Set up WebSocket listeners once
   useEffect(() => {
@@ -93,7 +185,6 @@ export default function RacingGame() {
         setPlayerId(1);
         setOpponentCar({ color: msg.hostCar.color, style: msg.hostCar.style as CarStyle });
         setOpponentPresent(true);
-        // Adopt host's track
         if (msg.trackIsRandom) {
           setIsRandomTrack(true);
           setTrackSeed(msg.trackSeed);
@@ -139,7 +230,6 @@ export default function RacingGame() {
     setGameState((prev) => {
       const next = { ...prev, ...update };
       if (update.raceFinished && !prev.raceFinished) {
-        // Notify server
         gameSocket.send({
           type: "race_finished",
           totalTime: next.elapsedTime,
@@ -191,10 +281,10 @@ export default function RacingGame() {
     setErrorMsg(null);
     gameSocket.send({
       type: "create_room",
-      carColor: carColor,
-      carStyle: carStyle,
+      carColor,
+      carStyle,
       trackIsRandom: isRandomTrack,
-      trackSeed: trackSeed,
+      trackSeed,
     });
   };
 
@@ -205,12 +295,7 @@ export default function RacingGame() {
       return;
     }
     setErrorMsg(null);
-    gameSocket.send({
-      type: "join_room",
-      code,
-      carColor: carColor,
-      carStyle: carStyle,
-    });
+    gameSocket.send({ type: "join_room", code, carColor, carStyle });
   };
 
   const startRace = () => {
@@ -282,32 +367,43 @@ export default function RacingGame() {
         </div>
       </Suspense>
 
-      <HUD gameState={gameState} />
+      <HUD gameState={gameState} onExit={goMenu} />
 
       {/* ── MENU ─────────────────────────────────────── */}
       {screen === "menu" && (
         <Overlay>
           <h1 className="text-6xl font-black text-yellow-400 mb-1 tracking-tight">TURBO RACE</h1>
-          <p className="text-white/60 text-sm mb-1">
-            {isRandomTrack ? `Track: Random #${trackSeed}` : "Track: Classic Oval"}
-          </p>
-          <p className="text-white/50 text-xs mb-6">
+          <p className="text-white/50 text-xs mb-4">
             W/↑ Accel · S/↓ Brake · A/D Steer · Yellow pads = boost
           </p>
 
-          <div className="flex gap-2 mb-4 justify-center">
-            <button
-              onClick={() => { setIsRandomTrack(false); setTrackSeed(DEFAULT_SEED); }}
-              className={`px-4 py-2 rounded-full text-sm font-bold border transition-all ${!isRandomTrack ? "bg-yellow-400 text-black border-yellow-400" : "bg-white/10 text-white/70 border-white/20 hover:bg-white/20"}`}
+          {/* Track selector + minimap */}
+          <div className="flex items-center justify-center gap-4 mb-5">
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={() => { setIsRandomTrack(false); setTrackSeed(DEFAULT_SEED); }}
+                className={`px-4 py-2 rounded-full text-sm font-bold border transition-all ${!isRandomTrack ? "bg-yellow-400 text-black border-yellow-400" : "bg-white/10 text-white/70 border-white/20 hover:bg-white/20"}`}
+              >
+                Classic Oval
+              </button>
+              <button
+                onClick={handleRandomTrack}
+                className={`px-4 py-2 rounded-full text-sm font-bold border transition-all ${isRandomTrack ? "bg-purple-500 text-white border-purple-400" : "bg-white/10 text-white/70 border-white/20 hover:bg-white/20"}`}
+              >
+                🎲 New Random
+              </button>
+              {isRandomTrack && (
+                <p className="text-purple-300 text-xs font-mono">Seed #{trackSeed}</p>
+              )}
+            </div>
+
+            {/* Minimap — shows when random track selected */}
+            <div
+              className="transition-all duration-300"
+              style={{ opacity: isRandomTrack ? 1 : 0.25, transform: isRandomTrack ? "scale(1)" : "scale(0.9)" }}
             >
-              Classic Oval
-            </button>
-            <button
-              onClick={handleRandomTrack}
-              className={`px-4 py-2 rounded-full text-sm font-bold border transition-all ${isRandomTrack ? "bg-purple-500 text-white border-purple-400" : "bg-white/10 text-white/70 border-white/20 hover:bg-white/20"}`}
-            >
-              🎲 Random
-            </button>
+              <TrackMinimap trackConfig={trackConfig} size={130} />
+            </div>
           </div>
 
           <div className="flex flex-col gap-3 items-center">
@@ -327,13 +423,15 @@ export default function RacingGame() {
       {/* ── CUSTOMIZE ────────────────────────────────── */}
       {screen === "customize" && (
         <Overlay>
-          <button onClick={goMenu} className="absolute top-4 left-4 text-white/50 hover:text-white text-sm">← Back</button>
-          <h2 className="text-3xl font-black text-yellow-400 mb-5">
+          <button onClick={goMenu} className="absolute top-4 left-4 text-white/50 hover:text-white text-sm">
+            ← Back
+          </button>
+          <h2 className="text-3xl font-black text-yellow-400 mb-4">
             {mode === "solo" ? "Choose Your Car" : mode === "host" ? "Host a Race" : "Join a Race"}
           </h2>
 
           {/* Color picker */}
-          <div className="mb-5">
+          <div className="mb-4">
             <p className="text-white/60 text-xs uppercase tracking-widest mb-2">Car Color</p>
             <div className="flex flex-wrap gap-2 justify-center">
               {DEFAULT_COLORS.map((c) => (
@@ -362,9 +460,9 @@ export default function RacingGame() {
           </div>
 
           {/* Style picker */}
-          <div className="mb-5">
+          <div className="mb-4">
             <p className="text-white/60 text-xs uppercase tracking-widest mb-2">Car Style</p>
-            <div className="grid grid-cols-2 gap-2 w-72">
+            <div className="grid grid-cols-2 gap-2 w-72 mx-auto">
               {CAR_STYLE_LIST.map((s) => (
                 <button
                   key={s}
@@ -378,6 +476,35 @@ export default function RacingGame() {
               ))}
             </div>
           </div>
+
+          {/* Host track selector + minimap */}
+          {mode === "host" && (
+            <div className="mb-4">
+              <p className="text-white/60 text-xs uppercase tracking-widest mb-2">Track</p>
+              <div className="flex items-center justify-center gap-4">
+                <div className="flex flex-col gap-2">
+                  <button
+                    onClick={() => { setIsRandomTrack(false); setTrackSeed(DEFAULT_SEED); }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${!isRandomTrack ? "bg-yellow-400 text-black border-yellow-400" : "bg-white/10 text-white/60 border-white/20 hover:bg-white/20"}`}
+                  >
+                    Classic
+                  </button>
+                  <button
+                    onClick={handleRandomTrack}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${isRandomTrack ? "bg-purple-500 text-white border-purple-400" : "bg-white/10 text-white/60 border-white/20 hover:bg-white/20"}`}
+                  >
+                    🎲 Random
+                  </button>
+                  {isRandomTrack && (
+                    <p className="text-purple-300 text-xs font-mono text-center">#{trackSeed}</p>
+                  )}
+                </div>
+                <div style={{ opacity: isRandomTrack ? 1 : 0.2, transition: "opacity 0.3s" }}>
+                  <TrackMinimap trackConfig={trackConfig} size={100} />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Join code for join mode */}
           {mode === "join" && (
@@ -402,33 +529,15 @@ export default function RacingGame() {
 
           <div className="flex flex-col gap-2 items-center">
             {mode === "solo" && (
-              <button onClick={startSolo} className="btn-primary w-56">
-                START RACE
-              </button>
+              <button onClick={startSolo} className="btn-primary w-56">START RACE</button>
             )}
             {mode === "host" && (
-              <>
-                <button onClick={createRoom} disabled={!wsConnected} className="btn-mp w-56 disabled:opacity-40">
-                  Create Room
-                </button>
-                <div className="flex gap-2 mt-1">
-                  <button
-                    onClick={() => { setIsRandomTrack(false); setTrackSeed(DEFAULT_SEED); }}
-                    className={`px-3 py-1 rounded-full text-xs font-bold border transition-all ${!isRandomTrack ? "bg-yellow-400 text-black border-yellow-400" : "bg-white/10 text-white/60 border-white/20"}`}
-                  >
-                    Classic
-                  </button>
-                  <button
-                    onClick={handleRandomTrack}
-                    className={`px-3 py-1 rounded-full text-xs font-bold border transition-all ${isRandomTrack ? "bg-purple-500 text-white border-purple-400" : "bg-white/10 text-white/60 border-white/20"}`}
-                  >
-                    🎲 Random
-                  </button>
-                </div>
-              </>
+              <button onClick={createRoom} disabled={!wsConnected} className="btn-mp w-56">
+                Create Room
+              </button>
             )}
             {mode === "join" && (
-              <button onClick={joinRoom} disabled={!wsConnected} className="btn-secondary w-56 disabled:opacity-40">
+              <button onClick={joinRoom} disabled={!wsConnected} className="btn-secondary w-56">
                 Join Room
               </button>
             )}
@@ -440,27 +549,31 @@ export default function RacingGame() {
       {screen === "lobby" && (
         <Overlay>
           {playerId === 0 ? (
-            /* HOST LOBBY */
             <div className="text-center">
               <h2 className="text-3xl font-black text-yellow-400 mb-2">Room Created!</h2>
-              <p className="text-white/60 text-sm mb-4">Share this code with your opponent</p>
-              <div className="bg-white/10 border border-yellow-400/50 rounded-2xl px-8 py-4 mb-4 inline-block">
+              <p className="text-white/60 text-sm mb-3">Share this code with your opponent</p>
+              <div className="bg-white/10 border border-yellow-400/50 rounded-2xl px-8 py-4 mb-3 inline-block">
                 <p className="text-5xl font-black text-yellow-400 tracking-widest font-mono">{roomCode}</p>
               </div>
-              <div className="mb-4">
-                <p className="text-white/50 text-xs uppercase tracking-widest mb-1">Track</p>
-                <p className="text-white/80 text-sm font-bold">
-                  {isRandomTrack ? `Random #${trackSeed}` : "Classic Oval"}
-                </p>
+
+              {/* Minimap in lobby */}
+              <div className="flex items-center justify-center gap-4 mb-3">
+                <div>
+                  <p className="text-white/50 text-xs uppercase tracking-widest mb-1">Track</p>
+                  <p className="text-white/80 text-sm font-bold">
+                    {isRandomTrack ? `Random #${trackSeed}` : "Classic Oval"}
+                  </p>
+                </div>
+                {isRandomTrack && <TrackMinimap trackConfig={trackConfig} size={90} />}
               </div>
 
               {!opponentPresent ? (
-                <div className="flex items-center justify-center gap-2 mb-5">
+                <div className="flex items-center justify-center gap-2 mb-4">
                   <span className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" />
                   <p className="text-white/60 text-sm">Waiting for Player 2…</p>
                 </div>
               ) : (
-                <div className="flex items-center justify-center gap-2 mb-5">
+                <div className="flex items-center justify-center gap-2 mb-4">
                   <span className="w-2 h-2 bg-green-400 rounded-full" />
                   <p className="text-green-400 text-sm font-bold">Player 2 connected!</p>
                   {opponentCar && (
@@ -478,29 +591,31 @@ export default function RacingGame() {
                 <button
                   onClick={startRace}
                   disabled={!opponentPresent || pendingStart}
-                  className="btn-primary w-56 disabled:opacity-40"
+                  className="btn-primary w-56"
                 >
                   {pendingStart ? "Starting…" : "Start Race"}
                 </button>
-                <button onClick={goMenu} className="btn-ghost w-56 text-sm">
-                  Cancel
-                </button>
+                <button onClick={goMenu} className="btn-ghost w-56 text-sm">Cancel</button>
               </div>
             </div>
           ) : (
-            /* JOIN LOBBY */
             <div className="text-center">
               <h2 className="text-3xl font-black text-yellow-400 mb-2">Joined Room</h2>
-              <div className="bg-white/10 border border-white/20 rounded-2xl px-8 py-3 mb-4 inline-block">
+              <div className="bg-white/10 border border-white/20 rounded-2xl px-8 py-3 mb-3 inline-block">
                 <p className="text-3xl font-black text-white tracking-widest font-mono">{roomCode}</p>
               </div>
-              <div className="mb-4">
-                <p className="text-white/50 text-xs uppercase tracking-widest mb-1">Track</p>
-                <p className="text-white/80 text-sm font-bold">
-                  {isRandomTrack ? `Random #${trackSeed}` : "Classic Oval"}
-                </p>
+
+              <div className="flex items-center justify-center gap-4 mb-3">
+                <div>
+                  <p className="text-white/50 text-xs uppercase tracking-widest mb-1">Track</p>
+                  <p className="text-white/80 text-sm font-bold">
+                    {isRandomTrack ? `Random #${trackSeed}` : "Classic Oval"}
+                  </p>
+                </div>
+                {isRandomTrack && <TrackMinimap trackConfig={trackConfig} size={90} />}
               </div>
-              <div className="flex items-center justify-center gap-2 mb-5">
+
+              <div className="flex items-center justify-center gap-2 mb-4">
                 <span className="w-2 h-2 bg-yellow-400 rounded-full animate-pulse" />
                 <p className="text-white/60 text-sm">Waiting for host to start…</p>
               </div>

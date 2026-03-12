@@ -7,10 +7,16 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}.${ms.toString().padStart(2, "0")}`;
 }
 
-export default function HUD({ gameState }: { gameState: GameState }) {
+interface HUDProps {
+  gameState: GameState;
+  onExit?: () => void;
+}
+
+export default function HUD({ gameState, onExit }: HUDProps) {
   if (!gameState.raceStarted || gameState.raceFinished) return null;
 
-  const speedKmh = Math.round(gameState.speed * 10);
+  // MAX_SPEED = 28 units/s → ~154 mph at full throttle
+  const speedMph = Math.round(gameState.speed * 5.5);
   const speedPct = Math.min(100, (gameState.speed / 28) * 100);
 
   return (
@@ -34,7 +40,7 @@ export default function HUD({ gameState }: { gameState: GameState }) {
           </div>
           {gameState.bestLapTime !== null && (
             <div className="text-green-400 text-xs font-mono mt-1">
-              Best Lap: {formatTime(gameState.bestLapTime)}
+              Best: {formatTime(gameState.bestLapTime)}
             </div>
           )}
         </div>
@@ -51,7 +57,6 @@ export default function HUD({ gameState }: { gameState: GameState }) {
       {/* Bottom speedometer */}
       <div className="absolute bottom-6 right-6">
         <div className="bg-black/70 backdrop-blur rounded-2xl p-4 border border-white/10 w-48">
-          {/* Boost indicator */}
           {gameState.boosting && (
             <div className="text-center mb-3">
               <span className="bg-yellow-400 text-black text-xs font-black px-3 py-1 rounded-full animate-pulse uppercase tracking-wider">
@@ -60,13 +65,11 @@ export default function HUD({ gameState }: { gameState: GameState }) {
             </div>
           )}
 
-          {/* Speed number */}
           <div className="text-center mb-3">
-            <span className="text-white text-4xl font-black">{speedKmh}</span>
-            <span className="text-white/50 text-sm ml-1">km/h</span>
+            <span className="text-white text-4xl font-black">{speedMph}</span>
+            <span className="text-white/50 text-sm ml-1">mph</span>
           </div>
 
-          {/* Speed bar */}
           <div className="relative h-2 bg-white/10 rounded-full overflow-hidden">
             <div
               className="h-full rounded-full transition-all duration-100"
@@ -94,6 +97,18 @@ export default function HUD({ gameState }: { gameState: GameState }) {
           <div>A / ← &nbsp;D / → Steer</div>
         </div>
       </div>
+
+      {/* Exit race button — pointer-events enabled */}
+      {onExit && (
+        <div className="absolute top-4 right-4 pointer-events-auto">
+          <button
+            onClick={onExit}
+            className="bg-black/60 backdrop-blur border border-white/20 text-white/60 hover:text-white hover:border-white/50 text-xs font-bold px-3 py-2 rounded-lg transition-all"
+          >
+            ✕ Exit Race
+          </button>
+        </div>
+      )}
     </div>
   );
 }
