@@ -40,21 +40,28 @@ artifacts-monorepo/
 
 ### `artifacts/3d-game` (`@workspace/3d-game`)
 
-3D Racing Game built with React Three Fiber. Features:
-- Oval racing track with CatmullRom curve geometry and barriers
-- Red racing car with keyboard controls (WASD / Arrow keys)
-- 4 speed boost pads on the track (yellow pads)
-- Lap counter (3 laps to finish)
-- HUD with speed, lap time, total time, and best lap
-- Follow camera
-- Start screen and race-complete screen
+3D Multiplayer Racing Game (TURBO RACE) built with React Three Fiber. Features:
+- **Multiplayer**: 2-player online races via WebSocket rooms with 6-char room codes
+- **Car customization**: 4 styles (Formula, Muscle, Buggy, Van) + full color picker per player
+- **Track options**: Classic oval or random procedural track (seeded PRNG)
+- **Car physics**: WASD/arrow controls, speed boost pads, soft boundary push (no barriers)
+- **Lap system**: 3 laps, finish line detection via normal dot product
+- **HUD**: Speed, lap, time, best lap, boost indicator
+- **Opponent car**: Smooth interpolated position, rendered with opponent's color/style
+- **Auto-reconnect**: WebSocket client with exponential backoff reconnection
 
 Key files:
-- `src/pages/RacingGame.tsx` — main game state and layout
-- `src/components/GameScene.tsx` — Three.js scene (lighting, fog, stars)
-- `src/components/Car.tsx` — car physics, controls, boost, lap detection
-- `src/components/Track.tsx` — track mesh, barriers, boost pads, decorations
+- `src/pages/RacingGame.tsx` — main state machine (menu/customize/lobby/racing/finished)
+- `src/components/GameScene.tsx` — Three.js Canvas, scene lights, player + opponent cars
+- `src/components/Car.tsx` — local car physics, boost, lap detection, position broadcast
+- `src/components/CarBody.tsx` — 4 car style meshes, color darkening utility
+- `src/components/OpponentCar.tsx` — opponent car with lerped network positions
+- `src/components/Track.tsx` — track mesh, rumble strips, boost pads, buildings, trees
 - `src/components/HUD.tsx` — heads-up display overlay
+- `src/lib/gameSocket.ts` — WebSocket client singleton with auto-reconnect
+- `src/lib/trackGenerator.ts` — default oval + seeded random track generation
+- `src/lib/carStyles.ts` — car style metadata
+- `src/types/game.ts` — shared GameState type
 
 Dependencies: `@react-three/fiber`, `@react-three/drei`, `three`, `@types/three`
 

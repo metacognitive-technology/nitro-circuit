@@ -41,7 +41,7 @@ function buildTrackGeometry(curve: THREE.CatmullRomCurve3) {
   return geo;
 }
 
-function buildBarrierGeometry(curve: THREE.CatmullRomCurve3) {
+function buildEdgeMarkings(curve: THREE.CatmullRomCurve3) {
   const geo = new THREE.BufferGeometry();
   const vertices: number[] = [];
   const indices: number[] = [];
@@ -54,19 +54,27 @@ function buildBarrierGeometry(curve: THREE.CatmullRomCurve3) {
     const up = new THREE.Vector3(0, 1, 0);
     const right = new THREE.Vector3().crossVectors(tangent, up).normalize();
 
-    const sides = [-1, 1];
-    for (const side of sides) {
-      const base = point.clone().addScaledVector(right, side * (TRACK_WIDTH / 2 + 0.5));
-      vertices.push(base.x, 0, base.z);
-      vertices.push(base.x, 1.5, base.z);
-      normals.push(-side, 0, 0, -side, 0, 0);
-    }
-  }
+    const edgeW = 1.0;
+    const halfTrack = TRACK_WIDTH / 2;
 
-  for (let i = 0; i < SEGMENTS; i++) {
-    const b = i * 4;
-    indices.push(b, b + 1, b + 4, b + 1, b + 5, b + 4);
-    indices.push(b + 2, b + 3, b + 6, b + 3, b + 7, b + 6);
+    // Left edge strip
+    const ll = point.clone().addScaledVector(right, -halfTrack);
+    const lr = point.clone().addScaledVector(right, -halfTrack + edgeW);
+    // Right edge strip
+    const rl = point.clone().addScaledVector(right, halfTrack - edgeW);
+    const rr = point.clone().addScaledVector(right, halfTrack);
+
+    vertices.push(ll.x, 0.02, ll.z);
+    vertices.push(lr.x, 0.02, lr.z);
+    vertices.push(rl.x, 0.02, rl.z);
+    vertices.push(rr.x, 0.02, rr.z);
+    normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+
+    if (i < SEGMENTS) {
+      const b = i * 4;
+      indices.push(b, b + 1, b + 4, b + 1, b + 5, b + 4);
+      indices.push(b + 2, b + 3, b + 6, b + 3, b + 7, b + 6);
+    }
   }
 
   geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
@@ -78,19 +86,17 @@ function buildBarrierGeometry(curve: THREE.CatmullRomCurve3) {
 function TrackSegments({ trackConfig }: { trackConfig: TrackConfig }) {
   const { curve } = trackConfig;
   const geometry = useMemo(() => buildTrackGeometry(curve), [curve]);
-  const barrierGeo = useMemo(() => buildBarrierGeometry(curve), [curve]);
+  const edgeGeo = useMemo(() => buildEdgeMarkings(curve), [curve]);
 
   return (
     <>
+      {/* Track surface */}
       <mesh geometry={geometry} receiveShadow>
-        <meshStandardMaterial color="#444455" roughness={0.9} metalness={0.1} />
+        <meshStandardMaterial color="#3a3a4a" roughness={0.95} metalness={0.05} />
       </mesh>
-      <mesh geometry={barrierGeo}>
-        <meshStandardMaterial color="#cc2222" roughness={0.7} />
-      </mesh>
-      {/* Dashed center line */}
-      <mesh geometry={geometry}>
-        <meshStandardMaterial color="#ffffff" transparent opacity={0.05} roughness={1} />
+      {/* Red/white rumble strips */}
+      <mesh geometry={edgeGeo}>
+        <meshStandardMaterial color="#cc2222" roughness={0.8} />
       </mesh>
     </>
   );
@@ -121,7 +127,6 @@ function FinishLine({ trackConfig }: { trackConfig: TrackConfig }) {
         <boxGeometry args={[14.4, 0.3, 0.3]} />
         <meshStandardMaterial color="#888888" metalness={0.8} />
       </mesh>
-      {/* Checkered banner */}
       {Array.from({ length: 7 }).map((_, i) => (
         <mesh key={i} position={[-6 + i * 2, 5.5 + (i % 2 === 0 ? 0 : 0.5), -0.2]}>
           <boxGeometry args={[2, 1, 0.05]} />
@@ -133,13 +138,12 @@ function FinishLine({ trackConfig }: { trackConfig: TrackConfig }) {
 }
 
 function BoostPads({ trackConfig, activePads }: { trackConfig: TrackConfig; activePads: boolean[] }) {
-  const { boostPads } = trackConfig;
   return (
     <>
-      {boostPads.map((pad, i) => (
+      {trackConfig.boostPads.map((pad, i) => (
         <group key={i} position={pad.position} rotation={[0, pad.rotation, 0]}>
           <mesh castShadow receiveShadow>
-            <boxGeometry args={[3, 0.15, TRACK_WIDTH * 0.7]} />
+            <boxGeometry args={[3, 0.12, TRACK_WIDTH * 0.65]} />
             <meshStandardMaterial
               color={activePads[i] ? "#ffee00" : "#886600"}
               emissive={activePads[i] ? "#ffee00" : "#000000"}
@@ -153,7 +157,7 @@ function BoostPads({ trackConfig, activePads }: { trackConfig: TrackConfig; acti
             <meshStandardMaterial
               color="#ffee00"
               emissive="#ffee00"
-              emissiveIntensity={activePads[i] ? 1 : 0.1}
+              emissiveIntensity={activePads[i] ? 1 : 0.15}
             />
           </mesh>
         </group>
@@ -165,215 +169,96 @@ function BoostPads({ trackConfig, activePads }: { trackConfig: TrackConfig; acti
 function Terrain() {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
-      <planeGeometry args={[500, 500]} />
+      <planeGeometry args={[600, 600]} />
       <meshStandardMaterial color="#1a3a1a" roughness={1} />
     </mesh>
   );
 }
 
-interface TreeData {
-  pos: [number, number, number];
-  scale: number;
-  variety: number;
-}
-
-interface BuildingData {
-  pos: [number, number, number];
-  w: number;
-  h: number;
-  d: number;
-  color: string;
-  windowColor: string;
-}
+interface TreeData { pos: [number, number, number]; scale: number; variety: number }
+interface BuildingData { pos: [number, number, number]; w: number; h: number; d: number; color: string; windowColor: string }
 
 function Decorations({ seed }: { seed: number }) {
   const { trees, buildings } = useMemo(() => {
-    // Seeded random
     let s = seed ^ 0xdeadbeef;
     const rand = () => {
       s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5) | 0;
       return (s >>> 0) / 4294967296;
     };
 
-    // --- TREES ---
     const trees: TreeData[] = [];
-    // Ring 1: tight around track (80-110 units out)
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 55; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = 85 + rand() * 30;
-      trees.push({
-        pos: [Math.cos(angle) * radius, 0, Math.sin(angle) * radius],
-        scale: 0.7 + rand() * 0.8,
-        variety: Math.floor(rand() * 3),
-      });
+      const radius = 85 + rand() * 35;
+      trees.push({ pos: [Math.cos(angle) * radius, 0, Math.sin(angle) * radius], scale: 0.7 + rand() * 0.9, variety: Math.floor(rand() * 3) });
     }
-    // Ring 2: further out (130-180 units)
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 45; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = 130 + rand() * 50;
-      trees.push({
-        pos: [Math.cos(angle) * radius, 0, Math.sin(angle) * radius],
-        scale: 0.9 + rand() * 1.2,
-        variety: Math.floor(rand() * 3),
-      });
+      const radius = 135 + rand() * 55;
+      trees.push({ pos: [Math.cos(angle) * radius, 0, Math.sin(angle) * radius], scale: 0.9 + rand() * 1.3, variety: Math.floor(rand() * 3) });
     }
-    // Clusters
-    const clusterCenters = [
-      [100, 0, 100], [-100, 0, 100], [100, 0, -100], [-100, 0, -100],
-      [0, 0, 130], [0, 0, -130],
-    ] as [number, number, number][];
-    for (const center of clusterCenters) {
-      for (let j = 0; j < 8; j++) {
-        const r = rand() * 18;
-        const a = rand() * Math.PI * 2;
-        trees.push({
-          pos: [center[0] + Math.cos(a) * r, 0, center[2] + Math.sin(a) * r],
-          scale: 0.6 + rand() * 1.4,
-          variety: Math.floor(rand() * 3),
-        });
+    const clusters: [number, number, number][] = [[100,0,100],[-100,0,100],[100,0,-100],[-100,0,-100],[0,0,130],[0,0,-130],[130,0,0],[-130,0,0]];
+    for (const c of clusters) {
+      for (let j = 0; j < 9; j++) {
+        const r = rand() * 18; const a = rand() * Math.PI * 2;
+        trees.push({ pos: [c[0]+Math.cos(a)*r,0,c[2]+Math.sin(a)*r], scale: 0.6+rand()*1.4, variety: Math.floor(rand()*3) });
       }
     }
 
-    // --- BUILDINGS ---
-    const BUILDING_COLORS = [
-      "#555566", "#445566", "#556655", "#665555",
-      "#334455", "#554433", "#446677", "#667744",
-    ];
-    const WINDOW_COLORS = ["#ffffcc", "#ccddff", "#ffeeaa", "#aaccff"];
+    const BCOLORS = ["#555566","#445566","#556655","#665555","#334455","#554433","#446677","#667744","#4a4a5a","#5a4a4a"];
+    const WCOLORS = ["#ffffcc","#ccddff","#ffeeaa","#aaccff","#ffddaa"];
     const buildings: BuildingData[] = [];
-    const buildingRing = [
-      [120, 0, 0], [-120, 0, 0], [0, 0, 120], [0, 0, -120],
-      [90, 0, 90], [-90, 0, 90], [90, 0, -90], [-90, 0, -90],
-      [140, 0, 60], [-140, 0, 60], [140, 0, -60], [-140, 0, -60],
-      [60, 0, 140], [-60, 0, 140], [60, 0, -140], [-60, 0, -140],
-      [160, 0, 0], [-160, 0, 0], [0, 0, 160], [0, 0, -160],
-    ] as [number, number, number][];
-
-    for (const center of buildingRing) {
-      const count = 2 + Math.floor(rand() * 3);
-      for (let j = 0; j < count; j++) {
-        const spread = rand() * 22 - 11;
-        const spread2 = rand() * 22 - 11;
-        const w = 5 + rand() * 8;
-        const d = 5 + rand() * 8;
-        const h = 8 + rand() * 28;
-        buildings.push({
-          pos: [center[0] + spread, h / 2, center[2] + spread2],
-          w, h, d,
-          color: BUILDING_COLORS[Math.floor(rand() * BUILDING_COLORS.length)],
-          windowColor: WINDOW_COLORS[Math.floor(rand() * WINDOW_COLORS.length)],
-        });
+    const bRing: [number,number,number][] = [[120,0,0],[-120,0,0],[0,0,120],[0,0,-120],[90,0,90],[-90,0,90],[90,0,-90],[-90,0,-90],[140,0,60],[-140,0,60],[140,0,-60],[-140,0,-60],[60,0,140],[-60,0,140],[60,0,-140],[-60,0,-140],[165,0,0],[-165,0,0],[0,0,165],[0,0,-165],[120,0,120],[-120,0,120]];
+    for (const c of bRing) {
+      const cnt = 2 + Math.floor(rand() * 3);
+      for (let j = 0; j < cnt; j++) {
+        const sp = rand()*24-12; const sp2 = rand()*24-12;
+        const w = 5+rand()*9; const d = 5+rand()*9; const h = 8+rand()*32;
+        buildings.push({ pos:[c[0]+sp,h/2,c[2]+sp2], w,h,d, color:BCOLORS[Math.floor(rand()*BCOLORS.length)], windowColor:WCOLORS[Math.floor(rand()*WCOLORS.length)] });
       }
     }
-
     return { trees, buildings };
   }, [seed]);
 
   return (
     <>
-      {/* Trees */}
       {trees.map(({ pos, scale, variety }, i) => (
-        <group key={`tree-${i}`} position={pos} scale={scale}>
-          {/* Trunk */}
+        <group key={`t${i}`} position={pos} scale={scale}>
           <mesh position={[0, 2, 0]} castShadow>
-            <cylinderGeometry args={[0.3 + variety * 0.1, 0.4 + variety * 0.1, 4, 7]} />
-            <meshStandardMaterial color={variety === 2 ? "#4a2a0a" : "#5a3a1a"} roughness={1} />
+            <cylinderGeometry args={[0.3+variety*0.1, 0.4+variety*0.1, 4, 7]} />
+            <meshStandardMaterial color={variety===2?"#4a2a0a":"#5a3a1a"} roughness={1} />
           </mesh>
-          {/* Foliage */}
-          {variety === 0 && (
-            <>
-              <mesh position={[0, 7, 0]} castShadow>
-                <coneGeometry args={[2.8, 5.5, 7]} />
-                <meshStandardMaterial color="#1a5a1a" roughness={0.9} />
-              </mesh>
-              <mesh position={[0, 5.5, 0]} castShadow>
-                <coneGeometry args={[2, 3, 7]} />
-                <meshStandardMaterial color="#1a6a1a" roughness={0.9} />
-              </mesh>
-            </>
-          )}
-          {variety === 1 && (
-            <>
-              <mesh position={[0, 6.5, 0]} castShadow>
-                <sphereGeometry args={[3, 8, 8]} />
-                <meshStandardMaterial color="#2a6a2a" roughness={0.9} />
-              </mesh>
-              <mesh position={[0.5, 5.5, 0.5]} castShadow>
-                <sphereGeometry args={[2, 7, 7]} />
-                <meshStandardMaterial color="#226022" roughness={0.9} />
-              </mesh>
-            </>
-          )}
-          {variety === 2 && (
-            <>
-              <mesh position={[0, 7, 0]} castShadow>
-                <coneGeometry args={[3.5, 7, 6]} />
-                <meshStandardMaterial color="#3a7a2a" roughness={0.9} />
-              </mesh>
-            </>
-          )}
+          {variety===0&&<><mesh position={[0,7,0]} castShadow><coneGeometry args={[2.8,5.5,7]}/><meshStandardMaterial color="#1a5a1a" roughness={0.9}/></mesh><mesh position={[0,5.5,0]} castShadow><coneGeometry args={[2,3,7]}/><meshStandardMaterial color="#1a6a1a" roughness={0.9}/></mesh></>}
+          {variety===1&&<><mesh position={[0,6.5,0]} castShadow><sphereGeometry args={[3,8,8]}/><meshStandardMaterial color="#2a6a2a" roughness={0.9}/></mesh><mesh position={[0.5,5.5,0.5]} castShadow><sphereGeometry args={[2,7,7]}/><meshStandardMaterial color="#226022" roughness={0.9}/></mesh></>}
+          {variety===2&&<mesh position={[0,7,0]} castShadow><coneGeometry args={[3.5,7,6]}/><meshStandardMaterial color="#3a7a2a" roughness={0.9}/></mesh>}
         </group>
       ))}
 
-      {/* Buildings */}
       {buildings.map(({ pos, w, h, d, color, windowColor }, i) => (
-        <group key={`building-${i}`} position={pos}>
-          {/* Main building body */}
+        <group key={`b${i}`} position={pos}>
           <mesh castShadow receiveShadow>
-            <boxGeometry args={[w, h, d]} />
+            <boxGeometry args={[w,h,d]} />
             <meshStandardMaterial color={color} roughness={0.8} metalness={0.1} />
           </mesh>
-          {/* Window rows - front face */}
-          {Array.from({ length: Math.floor(h / 4) }).map((_, row) =>
-            Array.from({ length: Math.floor(w / 3) }).map((_, col) => (
-              <mesh
-                key={`w-${row}-${col}`}
-                position={[
-                  -w / 2 + 1.5 + col * 3,
-                  -h / 2 + 2 + row * 4,
-                  d / 2 + 0.05,
-                ]}
-              >
-                <boxGeometry args={[1.2, 1.5, 0.1]} />
-                <meshStandardMaterial
-                  color={windowColor}
-                  emissive={windowColor}
-                  emissiveIntensity={0.4}
-                  roughness={0.1}
-                  metalness={0.3}
-                />
+          {Array.from({length:Math.floor(h/4)}).map((_,row)=>
+            Array.from({length:Math.floor(w/3)}).map((_,col)=>(
+              <mesh key={`${row}-${col}`} position={[-w/2+1.5+col*3,-h/2+2+row*4,d/2+0.05]}>
+                <boxGeometry args={[1.2,1.5,0.1]}/>
+                <meshStandardMaterial color={windowColor} emissive={windowColor} emissiveIntensity={0.4} roughness={0.1} metalness={0.3}/>
               </mesh>
             ))
           )}
-          {/* Rooftop detail */}
-          <mesh position={[0, h / 2 + 0.5, 0]}>
-            <boxGeometry args={[w * 0.6, 1, d * 0.6]} />
-            <meshStandardMaterial color="#333344" roughness={0.9} />
-          </mesh>
+          <mesh position={[0,h/2+0.5,0]}><boxGeometry args={[w*0.6,1,d*0.6]}/><meshStandardMaterial color="#333344" roughness={0.9}/></mesh>
         </group>
       ))}
 
-      {/* Streetlights around the track area */}
-      {Array.from({ length: 16 }).map((_, i) => {
-        const angle = (i / 16) * Math.PI * 2;
-        const r = 72;
-        const x = Math.cos(angle) * r;
-        const z = Math.sin(angle) * r;
+      {Array.from({length:16}).map((_,i)=>{
+        const angle=(i/16)*Math.PI*2; const r=72;
         return (
-          <group key={`light-${i}`} position={[x, 0, z]}>
-            <mesh position={[0, 4, 0]}>
-              <cylinderGeometry args={[0.1, 0.15, 8, 6]} />
-              <meshStandardMaterial color="#888899" metalness={0.7} roughness={0.3} />
-            </mesh>
-            <mesh position={[0, 8.2, 0]}>
-              <sphereGeometry args={[0.4, 8, 8]} />
-              <meshStandardMaterial
-                color="#ffffdd"
-                emissive="#ffffdd"
-                emissiveIntensity={1.5}
-              />
-            </mesh>
-            <pointLight position={[0, 8, 0]} intensity={6} distance={18} color="#ffffcc" />
+          <group key={`sl${i}`} position={[Math.cos(angle)*r,0,Math.sin(angle)*r]}>
+            <mesh position={[0,4,0]}><cylinderGeometry args={[0.1,0.15,8,6]}/><meshStandardMaterial color="#888899" metalness={0.7} roughness={0.3}/></mesh>
+            <mesh position={[0,8.2,0]}><sphereGeometry args={[0.4,8,8]}/><meshStandardMaterial color="#ffffdd" emissive="#ffffdd" emissiveIntensity={1.5}/></mesh>
+            <pointLight position={[0,8,0]} intensity={6} distance={18} color="#ffffcc"/>
           </group>
         );
       })}

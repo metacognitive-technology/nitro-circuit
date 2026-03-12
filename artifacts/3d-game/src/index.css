@@ -47,3 +47,25 @@
     overflow: hidden;
   }
 }
+
+@layer components {
+  .btn-primary {
+    @apply py-3 bg-yellow-400 text-black font-black text-base rounded-full
+      hover:bg-yellow-300 active:scale-95 transition-all shadow-xl cursor-pointer
+      disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-mp {
+    @apply py-3 bg-blue-600 text-white font-bold text-base rounded-full border border-blue-400
+      hover:bg-blue-500 active:scale-95 transition-all shadow-lg cursor-pointer
+      disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-secondary {
+    @apply py-3 bg-purple-600 text-white font-bold text-base rounded-full border border-purple-400
+      hover:bg-purple-500 active:scale-95 transition-all shadow-lg cursor-pointer
+      disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-ghost {
+    @apply py-3 bg-white/10 text-white/70 font-medium text-sm rounded-full border border-white/20
+      hover:bg-white/20 active:scale-95 transition-all cursor-pointer;
+  }
+}

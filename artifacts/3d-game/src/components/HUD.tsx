@@ -1,4 +1,4 @@
-import type { GameState } from "@/pages/RacingGame";
+import type { GameState } from "@/types/game";
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
