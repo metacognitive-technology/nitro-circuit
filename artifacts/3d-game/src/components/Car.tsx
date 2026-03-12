@@ -182,7 +182,7 @@ export default function Car({
         carRef.current.position.x - pad.position.x,
         carRef.current.position.z - pad.position.z,
       ).length();
-      if (dist < 4) {
+      if (dist < 8) {
         boostTimerRef.current = BOOST_DURATION;
         boostCooldownRef.current[i] = BOOST_COOLDOWN;
       }
@@ -197,9 +197,9 @@ export default function Car({
 
     // Camera follow
     const camBack = new THREE.Vector3(
-      Math.sin(yawRef.current) * -14,
-      7,
-      Math.cos(yawRef.current) * -14,
+      Math.sin(yawRef.current) * -26,
+      11,
+      Math.cos(yawRef.current) * -26,
     );
     camera.position.lerp(
       new THREE.Vector3(

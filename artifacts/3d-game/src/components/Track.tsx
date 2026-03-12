@@ -108,27 +108,27 @@ function FinishLine({ trackConfig }: { trackConfig: TrackConfig }) {
 
   return (
     <group position={finishLine.center} rotation={[0, yaw, 0]}>
-      {Array.from({ length: 8 }).map((_, i) => (
-        <mesh key={i} position={[(i - 3.5) * 1.75, 0.02, 0]}>
+      {Array.from({ length: 16 }).map((_, i) => (
+        <mesh key={i} position={[(i - 7.5) * 1.75, 0.02, 0]}>
           <boxGeometry args={[0.87, 0.04, 2.5]} />
           <meshStandardMaterial color={i % 2 === 0 ? "#ffffff" : "#111111"} />
         </mesh>
       ))}
       {/* Finish banner poles */}
-      <mesh position={[-7, 3, 0]}>
-        <cylinderGeometry args={[0.2, 0.2, 6, 8]} />
+      <mesh position={[-15, 3, 0]}>
+        <cylinderGeometry args={[0.3, 0.3, 6, 8]} />
         <meshStandardMaterial color="#888888" metalness={0.8} />
       </mesh>
-      <mesh position={[7, 3, 0]}>
-        <cylinderGeometry args={[0.2, 0.2, 6, 8]} />
+      <mesh position={[15, 3, 0]}>
+        <cylinderGeometry args={[0.3, 0.3, 6, 8]} />
         <meshStandardMaterial color="#888888" metalness={0.8} />
       </mesh>
       <mesh position={[0, 6.1, 0]}>
-        <boxGeometry args={[14.4, 0.3, 0.3]} />
+        <boxGeometry args={[30.6, 0.4, 0.4]} />
         <meshStandardMaterial color="#888888" metalness={0.8} />
       </mesh>
-      {Array.from({ length: 7 }).map((_, i) => (
-        <mesh key={i} position={[-6 + i * 2, 5.5 + (i % 2 === 0 ? 0 : 0.5), -0.2]}>
+      {Array.from({ length: 14 }).map((_, i) => (
+        <mesh key={i} position={[-13 + i * 2, 5.5 + (i % 2 === 0 ? 0 : 0.5), -0.2]}>
           <boxGeometry args={[2, 1, 0.05]} />
           <meshStandardMaterial color={i % 2 === 0 ? "#ffffff" : "#000000"} />
         </mesh>
@@ -169,7 +169,7 @@ function BoostPads({ trackConfig, activePads }: { trackConfig: TrackConfig; acti
 function Terrain() {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
-      <planeGeometry args={[600, 600]} />
+      <planeGeometry args={[2500, 2500]} />
       <meshStandardMaterial color="#1a3a1a" roughness={1} />
     </mesh>
   );
@@ -187,20 +187,20 @@ function Decorations({ seed }: { seed: number }) {
     };
 
     const trees: TreeData[] = [];
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < 80; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = 85 + rand() * 35;
+      const radius = 340 + rand() * 140;
       trees.push({ pos: [Math.cos(angle) * radius, 0, Math.sin(angle) * radius], scale: 0.7 + rand() * 0.9, variety: Math.floor(rand() * 3) });
     }
-    for (let i = 0; i < 45; i++) {
+    for (let i = 0; i < 70; i++) {
       const angle = rand() * Math.PI * 2;
-      const radius = 135 + rand() * 55;
+      const radius = 540 + rand() * 220;
       trees.push({ pos: [Math.cos(angle) * radius, 0, Math.sin(angle) * radius], scale: 0.9 + rand() * 1.3, variety: Math.floor(rand() * 3) });
     }
-    const clusters: [number, number, number][] = [[100,0,100],[-100,0,100],[100,0,-100],[-100,0,-100],[0,0,130],[0,0,-130],[130,0,0],[-130,0,0]];
+    const clusters: [number, number, number][] = [[400,0,400],[-400,0,400],[400,0,-400],[-400,0,-400],[0,0,520],[0,0,-520],[520,0,0],[-520,0,0]];
     for (const c of clusters) {
       for (let j = 0; j < 9; j++) {
-        const r = rand() * 18; const a = rand() * Math.PI * 2;
+        const r = rand() * 72; const a = rand() * Math.PI * 2;
         trees.push({ pos: [c[0]+Math.cos(a)*r,0,c[2]+Math.sin(a)*r], scale: 0.6+rand()*1.4, variety: Math.floor(rand()*3) });
       }
     }
@@ -208,7 +208,7 @@ function Decorations({ seed }: { seed: number }) {
     const BCOLORS = ["#555566","#445566","#556655","#665555","#334455","#554433","#446677","#667744","#4a4a5a","#5a4a4a"];
     const WCOLORS = ["#ffffcc","#ccddff","#ffeeaa","#aaccff","#ffddaa"];
     const buildings: BuildingData[] = [];
-    const bRing: [number,number,number][] = [[120,0,0],[-120,0,0],[0,0,120],[0,0,-120],[90,0,90],[-90,0,90],[90,0,-90],[-90,0,-90],[140,0,60],[-140,0,60],[140,0,-60],[-140,0,-60],[60,0,140],[-60,0,140],[60,0,-140],[-60,0,-140],[165,0,0],[-165,0,0],[0,0,165],[0,0,-165],[120,0,120],[-120,0,120]];
+    const bRing: [number,number,number][] = [[480,0,0],[-480,0,0],[0,0,480],[0,0,-480],[360,0,360],[-360,0,360],[360,0,-360],[-360,0,-360],[560,0,240],[-560,0,240],[560,0,-240],[-560,0,-240],[240,0,560],[-240,0,560],[240,0,-560],[-240,0,-560],[660,0,0],[-660,0,0],[0,0,660],[0,0,-660],[480,0,480],[-480,0,480]];
     for (const c of bRing) {
       const cnt = 2 + Math.floor(rand() * 3);
       for (let j = 0; j < cnt; j++) {
@@ -252,8 +252,8 @@ function Decorations({ seed }: { seed: number }) {
         </group>
       ))}
 
-      {Array.from({length:16}).map((_,i)=>{
-        const angle=(i/16)*Math.PI*2; const r=72;
+      {Array.from({length:24}).map((_,i)=>{
+        const angle=(i/24)*Math.PI*2; const r=290;
         return (
           <group key={`sl${i}`} position={[Math.cos(angle)*r,0,Math.sin(angle)*r]}>
             <mesh position={[0,4,0]}><cylinderGeometry args={[0.1,0.15,8,6]}/><meshStandardMaterial color="#888899" metalness={0.7} roughness={0.3}/></mesh>

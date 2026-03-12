@@ -58,22 +58,22 @@ function Scene({
   return (
     <>
       <color attach="background" args={["#0f0f1e"]} />
-      <fog attach="fog" args={["#0f0f1e", 150, 340]} />
+      <fog attach="fog" args={["#0f0f1e", 600, 1800]} />
       <ambientLight intensity={0.35} />
       <directionalLight
-        position={[50, 80, 50]}
+        position={[200, 320, 200]}
         intensity={1.7}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-near={1}
-        shadow-camera-far={420}
-        shadow-camera-left={-160}
-        shadow-camera-right={160}
-        shadow-camera-top={160}
-        shadow-camera-bottom={-160}
+        shadow-camera-far={2000}
+        shadow-camera-left={-700}
+        shadow-camera-right={700}
+        shadow-camera-top={700}
+        shadow-camera-bottom={-700}
       />
-      <pointLight position={[-60, 40, -60]} intensity={0.5} color="#3344ff" />
-      <Stars radius={220} depth={90} count={3500} factor={4} />
+      <pointLight position={[-240, 160, -240]} intensity={0.5} color="#3344ff" />
+      <Stars radius={900} depth={300} count={5000} factor={6} />
 
       <Track
         trackConfig={trackConfig}

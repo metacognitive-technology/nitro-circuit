@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export const TRACK_WIDTH = 14;
+export const TRACK_WIDTH = 28; // doubled from 14
 
 export interface BoostPad {
   position: THREE.Vector3;
@@ -35,25 +35,26 @@ function seededRandom(seed: number) {
 }
 
 export function generateDefaultTrack(): TrackConfig {
+  // Original coords × 4
   const waypoints = [
-    new THREE.Vector3(0, 0, -40),
-    new THREE.Vector3(20, 0, -55),
-    new THREE.Vector3(45, 0, -50),
-    new THREE.Vector3(60, 0, -35),
-    new THREE.Vector3(65, 0, -15),
-    new THREE.Vector3(65, 0, 15),
-    new THREE.Vector3(60, 0, 35),
-    new THREE.Vector3(45, 0, 50),
-    new THREE.Vector3(20, 0, 55),
-    new THREE.Vector3(0, 0, 40),
-    new THREE.Vector3(-20, 0, 55),
-    new THREE.Vector3(-45, 0, 50),
-    new THREE.Vector3(-60, 0, 35),
-    new THREE.Vector3(-65, 0, 15),
-    new THREE.Vector3(-65, 0, -15),
-    new THREE.Vector3(-60, 0, -35),
-    new THREE.Vector3(-45, 0, -50),
-    new THREE.Vector3(-20, 0, -55),
+    new THREE.Vector3(0, 0, -160),
+    new THREE.Vector3(80, 0, -220),
+    new THREE.Vector3(180, 0, -200),
+    new THREE.Vector3(240, 0, -140),
+    new THREE.Vector3(260, 0, -60),
+    new THREE.Vector3(260, 0, 60),
+    new THREE.Vector3(240, 0, 140),
+    new THREE.Vector3(180, 0, 200),
+    new THREE.Vector3(80, 0, 220),
+    new THREE.Vector3(0, 0, 160),
+    new THREE.Vector3(-80, 0, 220),
+    new THREE.Vector3(-180, 0, 200),
+    new THREE.Vector3(-240, 0, 140),
+    new THREE.Vector3(-260, 0, 60),
+    new THREE.Vector3(-260, 0, -60),
+    new THREE.Vector3(-240, 0, -140),
+    new THREE.Vector3(-180, 0, -200),
+    new THREE.Vector3(-80, 0, -220),
   ];
   return buildTrackConfig(waypoints);
 }
@@ -62,22 +63,20 @@ export function generateRandomTrack(seed: number): TrackConfig {
   const rand = seededRandom(seed);
 
   const numPoints = Math.floor(rand() * 5) + 8; // 8–12 points
-  const baseRadius = 40 + rand() * 20; // 40–60
+  const baseRadius = 160 + rand() * 80; // 4× original (40–60 → 160–240)
 
   const angles: number[] = [];
-  // First point always near top (angle = -PI/2, pointing negative Z)
   angles.push(-Math.PI / 2);
   for (let i = 1; i < numPoints; i++) {
     angles.push(-Math.PI / 2 + (2 * Math.PI * i) / numPoints);
   }
 
-  // Shuffle radii with random variation
   const waypoints = angles.map((angle) => {
-    const radial = baseRadius + (rand() - 0.3) * 25;
+    const radial = baseRadius + (rand() - 0.3) * 100; // 4× original variation
     return new THREE.Vector3(
       Math.cos(angle) * radial,
       0,
-      Math.sin(angle) * radial
+      Math.sin(angle) * radial,
     );
   });
 
@@ -89,10 +88,9 @@ function buildTrackConfig(waypoints: THREE.Vector3[]): TrackConfig {
     [...waypoints, waypoints[0]],
     true,
     "catmullrom",
-    0.5
+    0.5,
   );
 
-  // Finish line at t=0 (first waypoint)
   const finishCenter = curve.getPoint(0).clone();
   finishCenter.y = 0;
   const tangentAtStart = curve.getTangent(0).normalize();
@@ -105,21 +103,17 @@ function buildTrackConfig(waypoints: THREE.Vector3[]): TrackConfig {
     width: TRACK_WIDTH * 0.9,
   };
 
-  // Start position: a bit behind the finish line
-  const startPosition = finishCenter
-    .clone()
-    .addScaledVector(tangentAtStart, -5);
+  // Start position: behind the finish line
+  const startPosition = finishCenter.clone().addScaledVector(tangentAtStart, -10);
   startPosition.y = 0.5;
 
-  // Yaw: face in the direction of travel
-  const startYaw =
-    Math.atan2(tangentAtStart.x, tangentAtStart.z);
+  const startYaw = Math.atan2(tangentAtStart.x, tangentAtStart.z);
 
-  // Boost pads: place at evenly spaced points on the curve (skip near start)
+  // 6 boost pads spread across the course (more pads for bigger track)
   const boostPads: BoostPad[] = [];
-  const padCount = 4;
+  const padCount = 6;
   for (let i = 0; i < padCount; i++) {
-    const t = (i + 0.5) / padCount; // skip the t=0 area
+    const t = (i + 0.5) / padCount;
     const pt = curve.getPoint(t);
     const tan = curve.getTangent(t).normalize();
     const yaw = Math.atan2(tan.x, tan.z);
