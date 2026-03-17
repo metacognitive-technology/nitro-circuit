@@ -1,4 +1,4 @@
-export type CarStyle = "formula" | "muscle" | "buggy" | "van" | "sport" | "truck" | "kart" | "pickup";
+export type CarStyle = "formula" | "muscle" | "buggy" | "van" | "sport" | "truck" | "kart" | "pickup" | "tow";
 
 export interface CarConfig {
   color: string;
@@ -7,7 +7,7 @@ export interface CarConfig {
 
 export type ServerMessage =
   | { type: "room_created"; code: string }
-  | { type: "room_joined"; code: string; playerId: 1; trackIsRandom: boolean; trackSeed: number; hostCar: CarConfig }
+  | { type: "room_joined"; code: string; playerId: 1; trackIsRandom: boolean; trackSeed: number; hostCar: CarConfig; timeOfDay: string }
   | { type: "player_joined"; car: CarConfig }
   | { type: "race_start" }
   | { type: "opponent_update"; x: number; z: number; yaw: number; speed: number; lap: number }

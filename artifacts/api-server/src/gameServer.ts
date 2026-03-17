@@ -17,6 +17,7 @@ interface Room {
   players: Player[];
   trackIsRandom: boolean;
   trackSeed: number;
+  timeOfDay: string;
   raceStarted: boolean;
   createdAt: number;
 }
@@ -72,6 +73,7 @@ export function setupGameServer(server: Server) {
             ],
             trackIsRandom: !!(msg.trackIsRandom as boolean),
             trackSeed: (msg.trackSeed as number) || 0,
+            timeOfDay: (msg.timeOfDay as string) || "day",
             raceStarted: false,
             createdAt: Date.now(),
           };
@@ -112,6 +114,7 @@ export function setupGameServer(server: Server) {
             playerId: 1,
             trackIsRandom: room.trackIsRandom,
             trackSeed: room.trackSeed,
+            timeOfDay: room.timeOfDay,
             hostCar: { color: room.players[0].car.color, style: room.players[0].car.style },
           });
 

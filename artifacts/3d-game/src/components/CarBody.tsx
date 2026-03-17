@@ -1,3 +1,6 @@
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
 import type { CarStyle } from "@/lib/gameSocket";
 
 interface CarBodyProps {
@@ -17,6 +20,7 @@ export default function CarBody({ color, style }: CarBodyProps) {
     case "truck":    return <TruckBody   color={color} dark={dark} />;
     case "kart":     return <KartBody    color={color} dark={dark} />;
     case "pickup":   return <PickupBody  color={color} dark={dark} />;
+    case "tow":      return <TowBody     color={color} dark={dark} />;
     default:         return <FormulaBody color={color} dark={dark} />;
   }
 }
@@ -374,6 +378,130 @@ function PickupBody({ color, dark }: { color: string; dark: string }) {
         <boxGeometry args={[2.35, 0.35, 0.2]} />
         <meshStandardMaterial color="#333" metalness={0.8} roughness={0.3} />
       </mesh>
+    </>
+  );
+}
+
+// ── Tow Truck ─────────────────────────────────────────────────────
+function FlashingBeacon({ position }: { position: [number, number, number] }) {
+  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+  const lightRef = useRef<THREE.PointLight>(null);
+  useFrame(({ clock }) => {
+    const on = Math.sin(clock.getElapsedTime() * 7) > 0;
+    if (matRef.current) matRef.current.emissiveIntensity = on ? 5 : 0.08;
+    if (lightRef.current) lightRef.current.intensity = on ? 8 : 0;
+  });
+  return (
+    <group position={position}>
+      {/* Beacon dome */}
+      <mesh castShadow>
+        <sphereGeometry args={[0.3, 10, 8]} />
+        <meshStandardMaterial ref={matRef} color="#ff2200" emissive="#ff2200" emissiveIntensity={2} />
+      </mesh>
+      {/* Beacon base ring */}
+      <mesh position={[0, -0.18, 0]}>
+        <cylinderGeometry args={[0.32, 0.28, 0.15, 10]} />
+        <meshStandardMaterial color="#333" metalness={0.8} roughness={0.3} />
+      </mesh>
+      {/* Dynamic point light */}
+      <pointLight ref={lightRef} color="#ff3300" intensity={0} distance={14} decay={2} />
+    </group>
+  );
+}
+
+function TowBody({ color, dark }: { color: string; dark: string }) {
+  return (
+    <>
+      {/* ── Chassis / frame ── */}
+      <mesh castShadow position={[0, 0.3, 0]}>
+        <boxGeometry args={[2.4, 0.42, 5.8]} />
+        <meshStandardMaterial color={dark} metalness={0.65} roughness={0.4} />
+      </mesh>
+
+      {/* ── Cab ── */}
+      <mesh castShadow position={[0, 1.22, 1.1]}>
+        <boxGeometry args={[2.3, 1.9, 2.5]} />
+        <meshStandardMaterial color={color} metalness={0.4} roughness={0.4} />
+      </mesh>
+      {/* Windshield */}
+      <mesh position={[0, 1.52, 2.37]}>
+        <boxGeometry args={[2.0, 1.0, 0.09]} />
+        <meshStandardMaterial color="#aaddff" transparent opacity={0.5} />
+      </mesh>
+      {/* Side windows */}
+      <mesh position={[1.16, 1.5, 1.2]}>
+        <boxGeometry args={[0.08, 0.65, 1.1]} />
+        <meshStandardMaterial color="#aaddff" transparent opacity={0.45} />
+      </mesh>
+      <mesh position={[-1.16, 1.5, 1.2]}>
+        <boxGeometry args={[0.08, 0.65, 1.1]} />
+        <meshStandardMaterial color="#aaddff" transparent opacity={0.45} />
+      </mesh>
+      {/* Grill / front bumper */}
+      <mesh castShadow position={[0, 0.9, 2.42]}>
+        <boxGeometry args={[2.2, 1.1, 0.14]} />
+        <meshStandardMaterial color="#222" metalness={0.7} roughness={0.4} />
+      </mesh>
+      <mesh castShadow position={[0, 0.38, 2.55]}>
+        <boxGeometry args={[2.5, 0.4, 0.22]} />
+        <meshStandardMaterial color="#555" metalness={0.9} roughness={0.2} />
+      </mesh>
+      {/* Exhaust stacks */}
+      <mesh castShadow position={[-0.95, 2.1, 0.6]}>
+        <cylinderGeometry args={[0.1, 0.12, 2.2, 7]} />
+        <meshStandardMaterial color="#777" metalness={0.9} roughness={0.3} />
+      </mesh>
+      <mesh castShadow position={[0.95, 2.1, 0.6]}>
+        <cylinderGeometry args={[0.1, 0.12, 2.2, 7]} />
+        <meshStandardMaterial color="#777" metalness={0.9} roughness={0.3} />
+      </mesh>
+
+      {/* ── Tow boom (angled arm at rear) ── */}
+      {/* Boom support A-frame */}
+      <mesh castShadow position={[-0.5, 0.9, -1.4]} rotation={[-Math.PI / 5, 0, 0]}>
+        <boxGeometry args={[0.18, 2.8, 0.18]} />
+        <meshStandardMaterial color="#444" metalness={0.8} roughness={0.3} />
+      </mesh>
+      <mesh castShadow position={[0.5, 0.9, -1.4]} rotation={[-Math.PI / 5, 0, 0]}>
+        <boxGeometry args={[0.18, 2.8, 0.18]} />
+        <meshStandardMaterial color="#444" metalness={0.8} roughness={0.3} />
+      </mesh>
+      {/* Boom cross-bar */}
+      <mesh castShadow position={[0, 1.7, -1.9]}>
+        <boxGeometry args={[1.1, 0.2, 0.2]} />
+        <meshStandardMaterial color="#444" metalness={0.8} roughness={0.3} />
+      </mesh>
+      {/* Main boom arm */}
+      <mesh castShadow position={[0, 1.65, -2.3]} rotation={[-Math.PI / 5.5, 0, 0]}>
+        <boxGeometry args={[0.25, 0.25, 2.4]} />
+        <meshStandardMaterial color="#666" metalness={0.75} roughness={0.35} />
+      </mesh>
+      {/* Hook */}
+      <mesh castShadow position={[0, 0.38, -3.1]}>
+        <torusGeometry args={[0.28, 0.07, 8, 14, Math.PI * 1.5]} />
+        <meshStandardMaterial color="#888" metalness={0.95} roughness={0.15} />
+      </mesh>
+      {/* Hook chain (short segment) */}
+      <mesh castShadow position={[0, 1.0, -2.85]}>
+        <cylinderGeometry args={[0.04, 0.04, 1.2, 6]} />
+        <meshStandardMaterial color="#777" metalness={0.9} roughness={0.2} />
+      </mesh>
+      {/* Winch drum on back of cab */}
+      <mesh castShadow position={[0, 0.95, -0.55]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.28, 0.28, 1.0, 12]} />
+        <meshStandardMaterial color="#333" metalness={0.7} roughness={0.4} />
+      </mesh>
+
+      {/* ── Flashing red beacon on cab roof ── */}
+      <FlashingBeacon position={[0, 2.22, 1.1]} />
+
+      {/* ── Yellow/black caution stripe on rear ── */}
+      {[-0.6, 0, 0.6].map((x, i) => (
+        <mesh key={i} position={[x, 0.55, -2.92]}>
+          <boxGeometry args={[0.55, 0.55, 0.06]} />
+          <meshStandardMaterial color={i % 2 === 0 ? "#ffdd00" : "#111"} roughness={0.7} />
+        </mesh>
+      ))}
     </>
   );
 }

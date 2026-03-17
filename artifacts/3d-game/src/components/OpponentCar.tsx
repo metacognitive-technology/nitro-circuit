@@ -18,9 +18,10 @@ interface OpponentCarProps {
   style: CarStyle;
   startPosition: THREE.Vector3;
   visible: boolean;
+  isPaused: boolean;
 }
 
-export default function OpponentCar({ state, color, style, startPosition, visible }: OpponentCarProps) {
+export default function OpponentCar({ state, color, style, startPosition, visible, isPaused }: OpponentCarProps) {
   const groupRef = useRef<THREE.Group>(null);
   const targetPos = useRef(new THREE.Vector3(startPosition.x + 2, 0.5, startPosition.z));
   const targetYaw = useRef(0);
@@ -31,7 +32,7 @@ export default function OpponentCar({ state, color, style, startPosition, visibl
   const wheelBRRef = useRef<THREE.Mesh>(null);
 
   useFrame((_, delta) => {
-    if (!groupRef.current || !visible) return;
+    if (!groupRef.current || !visible || isPaused) return;
 
     if (state) {
       targetPos.current.set(state.x, 0.5, state.z);
@@ -39,7 +40,6 @@ export default function OpponentCar({ state, color, style, startPosition, visibl
       wheelRotRef.current += state.speed * delta * 0.5;
     }
 
-    // Smooth lerp toward network target
     groupRef.current.position.lerp(targetPos.current, 0.25);
     groupRef.current.rotation.y = THREE.MathUtils.lerp(
       groupRef.current.rotation.y,
@@ -59,7 +59,6 @@ export default function OpponentCar({ state, color, style, startPosition, visibl
     <group ref={groupRef} position={[startPosition.x + 2, 0.5, startPosition.z]}>
       <CarBody color={color} style={style} />
 
-      {/* Wheels */}
       <mesh ref={wheelFLRef} position={[-1.3, -0.1, 1.4]} rotation={[0, 0, Math.PI / 2]} castShadow>
         <cylinderGeometry args={[0.55, 0.55, 0.4, 16]} />
         <meshStandardMaterial color="#222" roughness={1} />
@@ -77,7 +76,6 @@ export default function OpponentCar({ state, color, style, startPosition, visibl
         <meshStandardMaterial color="#222" roughness={1} />
       </mesh>
 
-      {/* Tail lights */}
       <mesh position={[0.7, 0.4, -2.2]}>
         <sphereGeometry args={[0.13, 8, 8]} />
         <meshStandardMaterial color="#ff2222" emissive="#ff2222" emissiveIntensity={1.5} />
@@ -87,7 +85,6 @@ export default function OpponentCar({ state, color, style, startPosition, visibl
         <meshStandardMaterial color="#ff2222" emissive="#ff2222" emissiveIntensity={1.5} />
       </mesh>
 
-      {/* Name tag - lap indicator above car */}
       {state && state.lap > 0 && (
         <mesh position={[0, 3, 0]}>
           <boxGeometry args={[1.5, 0.4, 0.05]} />

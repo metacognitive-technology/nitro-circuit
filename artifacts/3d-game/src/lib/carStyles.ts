@@ -15,10 +15,11 @@ export const CAR_STYLES: Record<CarStyle, StyleDef> = {
   truck:   { label: "Truck",    emoji: "🚛", description: "Heavy big-rig cab" },
   kart:    { label: "Kart",     emoji: "🛺", description: "Nimble go-kart" },
   pickup:  { label: "Pickup",   emoji: "🛻", description: "Rugged pickup truck" },
+  tow:     { label: "Tow Truck",emoji: "🏗️", description: "Hook & boom with beacon" },
 };
 
 export const CAR_STYLE_LIST: CarStyle[] = [
-  "formula", "muscle", "buggy", "van", "sport", "truck", "kart", "pickup",
+  "formula", "muscle", "buggy", "van", "sport", "truck", "kart", "pickup", "tow",
 ];
 
 export const DEFAULT_COLORS = [

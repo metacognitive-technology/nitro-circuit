@@ -138,6 +138,7 @@ function Scene({
             trackConfig.startPosition.z,
           )}
           visible={opponent.visible}
+          isPaused={isPaused}
         />
       )}
     </>

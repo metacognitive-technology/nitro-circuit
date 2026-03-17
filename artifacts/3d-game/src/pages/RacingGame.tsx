@@ -142,9 +142,10 @@ export default function RacingGame() {
   const [boostPadCount, setBoostPadCount] = useState(6);
   const [maxSpeed, setMaxSpeed] = useState(35);
   const [boostMultiplier, setBoostMultiplier] = useState(1.8);
+  const [boostDuration, setBoostDuration] = useState(2.5);
   const carSettings: CarSettings = useMemo(
-    () => ({ maxSpeed, boostMultiplier }),
-    [maxSpeed, boostMultiplier],
+    () => ({ maxSpeed, boostMultiplier, boostDuration }),
+    [maxSpeed, boostMultiplier, boostDuration],
   );
 
   // Track
@@ -189,6 +190,10 @@ export default function RacingGame() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingStart, setPendingStart] = useState(false);
 
+  // Live car positions for the minimap (refs to avoid re-renders)
+  const playerPosRef = useRef<{ x: number; z: number }>({ x: 0, z: 0 });
+  const opponentPosRef = useRef<{ x: number; z: number } | null>(null);
+
   const modeRef = useRef(mode);
   useEffect(() => { modeRef.current = mode; }, [mode]);
 
@@ -221,11 +226,17 @@ export default function RacingGame() {
           setIsRandomTrack(false);
           setTrackSeed(DEFAULT_SEED);
         }
+        // Sync host's lighting choice
+        if (msg.timeOfDay === "day" || msg.timeOfDay === "dusk" || msg.timeOfDay === "night") {
+          setTimeOfDay(msg.timeOfDay);
+        }
         setScreen("lobby");
         setErrorMsg(null);
       }),
 
       gameSocket.on("race_start", () => {
+        opponentPosRef.current = null;
+        playerPosRef.current = { x: 0, z: 0 };
         setGameState(resetGame(true));
         setOpponentState(null);
         setOpponentFinished(null);
@@ -233,6 +244,7 @@ export default function RacingGame() {
       }),
 
       gameSocket.on("opponent_update", (msg) => {
+        opponentPosRef.current = { x: msg.x, z: msg.z };
         setOpponentState({ x: msg.x, z: msg.z, yaw: msg.yaw, speed: msg.speed, lap: msg.lap });
       }),
 
@@ -271,6 +283,7 @@ export default function RacingGame() {
   }, []);
 
   const handlePositionUpdate = useCallback((x: number, z: number, yaw: number, speed: number, lap: number) => {
+    playerPosRef.current = { x, z };
     if (modeRef.current !== "solo") {
       gameSocket.send({ type: "player_update", x, z, yaw, speed, lap });
     }
@@ -314,6 +327,7 @@ export default function RacingGame() {
       carStyle,
       trackIsRandom: isRandomTrack,
       trackSeed,
+      timeOfDay,
     });
   };
 
@@ -401,7 +415,15 @@ export default function RacingGame() {
         </div>
       </Suspense>
 
-      <HUD gameState={gameState} isPaused={isPaused} onPause={togglePause} onExit={goMenu} />
+      <HUD
+        gameState={gameState}
+        isPaused={isPaused}
+        onPause={togglePause}
+        onExit={goMenu}
+        trackConfig={trackConfig}
+        playerPosRef={playerPosRef}
+        opponentPosRef={opponentPosRef}
+      />
 
       {/* ── PAUSE OVERLAY ─────────────────────────────── */}
       {screen === "racing" && isPaused && (
@@ -584,6 +606,20 @@ export default function RacingGame() {
                     className="w-full accent-yellow-400 cursor-pointer" />
                   <div className="flex justify-between text-xs text-white/25 mt-0.5">
                     <span>1.2× mild</span><span>3.0× insane</span>
+                  </div>
+                </div>
+
+                {/* Boost Duration */}
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-white/60">Boost Duration</span>
+                    <span className="text-yellow-400 font-bold font-mono">{boostDuration.toFixed(1)}s</span>
+                  </div>
+                  <input type="range" min={0.5} max={8} step={0.5} value={boostDuration}
+                    onChange={(e) => setBoostDuration(Number(e.target.value))}
+                    className="w-full accent-yellow-400 cursor-pointer" />
+                  <div className="flex justify-between text-xs text-white/25 mt-0.5">
+                    <span>0.5s quick</span><span>8s long</span>
                   </div>
                 </div>
 

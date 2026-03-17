@@ -23,6 +23,7 @@ const BOOST_COOLDOWN = 4;
 export interface CarSettings {
   maxSpeed: number;        // units/s, default 35
   boostMultiplier: number; // how much faster boost is, default 1.8
+  boostDuration: number;   // seconds, default 2.5
 }
 
 interface CarProps {
@@ -184,7 +185,7 @@ export default function Car({
         carRef.current.position.z - pad.position.z,
       ).length();
       if (dist < 8) {
-        boostTimerRef.current = BOOST_DURATION;
+        boostTimerRef.current = s.boostDuration;
         boostCooldownRef.current[i] = BOOST_COOLDOWN;
       }
     }
