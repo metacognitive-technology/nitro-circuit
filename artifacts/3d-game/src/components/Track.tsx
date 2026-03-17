@@ -336,13 +336,7 @@ function PitStop({ trackConfig }: { trackConfig: TrackConfig }) {
         <meshStandardMaterial color="#e8e0d8" roughness={0.8} />
       </mesh>
 
-      {/* ── Roof ── */}
-      <mesh position={[buildingX + buildingD / 2, roofH, pitLaneStart + pitLaneLen / 2]} receiveShadow>
-        <boxGeometry args={[buildingD, 0.5, pitLaneLen + 2]} />
-        <meshStandardMaterial color="#556677" roughness={0.7} metalness={0.2} />
-      </mesh>
-
-      {/* ── Canopy (overhang toward track) ── */}
+      {/* ── Canopy (overhang toward track, no full roof) ── */}
       <mesh position={[buildingX - 4, roofH - 0.3, pitLaneStart + pitLaneLen / 2]}>
         <boxGeometry args={[8, 0.3, pitLaneLen + 2]} />
         <meshStandardMaterial color="#445566" roughness={0.6} metalness={0.3} />

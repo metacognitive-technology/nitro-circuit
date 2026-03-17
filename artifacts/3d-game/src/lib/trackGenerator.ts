@@ -33,46 +33,80 @@ function seededRandom(seed: number) {
   };
 }
 
+// Default track: ~2× the lap distance of the old oval.
+// 26 waypoints — a wide oval with a bottom chicane and gently flared corners.
 export function generateDefaultTrack(boostPadCount = 6): TrackConfig {
-  // 8× the original (4× from last update × 2× for "twice as long")
   const waypoints = [
-    new THREE.Vector3(0, 0, -320),
-    new THREE.Vector3(160, 0, -440),
-    new THREE.Vector3(360, 0, -400),
-    new THREE.Vector3(480, 0, -280),
-    new THREE.Vector3(520, 0, -120),
-    new THREE.Vector3(520, 0, 120),
-    new THREE.Vector3(480, 0, 280),
-    new THREE.Vector3(360, 0, 400),
-    new THREE.Vector3(160, 0, 440),
-    new THREE.Vector3(0, 0, 320),
-    new THREE.Vector3(-160, 0, 440),
-    new THREE.Vector3(-360, 0, 400),
-    new THREE.Vector3(-480, 0, 280),
-    new THREE.Vector3(-520, 0, 120),
-    new THREE.Vector3(-520, 0, -120),
-    new THREE.Vector3(-480, 0, -280),
-    new THREE.Vector3(-360, 0, -400),
-    new THREE.Vector3(-160, 0, -440),
+    // ── Start / Finish at top-centre, clockwise ──────────────────────
+    new THREE.Vector3(  0,   0, -560),
+
+    // Top-right arc
+    new THREE.Vector3(200,   0, -720),
+    new THREE.Vector3(440,   0, -760),
+    new THREE.Vector3(660,   0, -700),
+    new THREE.Vector3(800,   0, -540),
+
+    // Right straight
+    new THREE.Vector3(860,   0, -300),
+    new THREE.Vector3(860,   0,    0),
+    new THREE.Vector3(860,   0,  300),
+
+    // Bottom-right arc
+    new THREE.Vector3(800,   0,  540),
+    new THREE.Vector3(660,   0,  700),
+
+    // Bottom chicane — S-bends add lap distance
+    new THREE.Vector3(380,   0,  740),
+    new THREE.Vector3(200,   0,  640),   // kink inward
+    new THREE.Vector3(  0,   0,  740),
+    new THREE.Vector3(-200,  0,  640),   // kink inward
+    new THREE.Vector3(-380,  0,  740),
+
+    // Bottom-left arc
+    new THREE.Vector3(-660,  0,  700),
+    new THREE.Vector3(-800,  0,  540),
+
+    // Left straight
+    new THREE.Vector3(-860,  0,  300),
+    new THREE.Vector3(-860,  0,    0),
+    new THREE.Vector3(-860,  0, -300),
+
+    // Top-left arc
+    new THREE.Vector3(-800,  0, -540),
+    new THREE.Vector3(-660,  0, -700),
+    new THREE.Vector3(-440,  0, -760),
+    new THREE.Vector3(-200,  0, -720),
   ];
+
   return buildTrackConfig(waypoints, boostPadCount);
 }
 
+// Random track: 14-22 waypoints, larger radius, more angular variation.
 export function generateRandomTrack(seed: number, boostPadCount = 6): TrackConfig {
   const rand = seededRandom(seed);
 
-  const numPoints = Math.floor(rand() * 5) + 8;
-  const baseRadius = 320 + rand() * 160; // 8× original
+  // More points = more corners
+  const numPoints = Math.floor(rand() * 9) + 14;   // 14–22 (was 8–12)
+  const baseRadius = 440 + rand() * 260;            // 440–700 (was 320–480)
 
+  // Evenly spaced base angles, each nudged ±20% to vary corner spacing
   const angles: number[] = [];
-  angles.push(-Math.PI / 2);
-  for (let i = 1; i < numPoints; i++) {
-    angles.push(-Math.PI / 2 + (2 * Math.PI * i) / numPoints);
+  for (let i = 0; i < numPoints; i++) {
+    const base = -Math.PI / 2 + (2 * Math.PI * i) / numPoints;
+    const jitter = ((rand() - 0.5) * 0.4 * 2 * Math.PI) / numPoints;
+    angles.push(base + jitter);
   }
+  // Ensure they stay sorted (prevents self-intersections)
+  angles.sort((a, b) => a - b);
 
   const waypoints = angles.map((angle) => {
-    const radial = baseRadius + (rand() - 0.3) * 200;
-    return new THREE.Vector3(Math.cos(angle) * radial, 0, Math.sin(angle) * radial);
+    // Vary radius ±30% for tight and wide corners
+    const radial = baseRadius + (rand() - 0.35) * baseRadius * 0.55;
+    return new THREE.Vector3(
+      Math.cos(angle) * radial,
+      0,
+      Math.sin(angle) * radial,
+    );
   });
 
   return buildTrackConfig(waypoints, boostPadCount);
