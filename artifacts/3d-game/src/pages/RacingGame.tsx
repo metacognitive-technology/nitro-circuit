@@ -9,7 +9,7 @@ import type { TrackConfig } from "@/lib/trackGenerator";
 import { gameSocket } from "@/lib/gameSocket";
 import { CAR_STYLE_LIST, CAR_STYLES, DEFAULT_COLORS } from "@/lib/carStyles";
 import type { CarStyle } from "@/lib/gameSocket";
-import type { GameState } from "@/types/game";
+import type { GameState, TimeOfDay } from "@/types/game";
 
 export type { GameState };
 
@@ -154,6 +154,25 @@ export default function RacingGame() {
     () => (isRandomTrack ? generateRandomTrack(trackSeed, boostPadCount) : generateDefaultTrack(boostPadCount)),
     [isRandomTrack, trackSeed, boostPadCount],
   );
+
+  // Time of day
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("day");
+
+  // Pause
+  const [isPaused, setIsPaused] = useState(false);
+  const togglePause = useCallback(() => setIsPaused((p) => !p), []);
+
+  // Escape key toggles pause while racing
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "Escape" && screen === "racing") {
+        e.preventDefault();
+        setIsPaused((p) => !p);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [screen]);
 
   // Game state
   const [gameState, setGameState] = useState<GameState>(resetGame(false));
@@ -314,6 +333,7 @@ export default function RacingGame() {
   };
 
   const startSolo = () => {
+    setIsPaused(false);
     setGameState(resetGame(true));
     setScreen("racing");
   };
@@ -338,6 +358,7 @@ export default function RacingGame() {
   };
 
   const restartRace = () => {
+    setIsPaused(false);
     setGameState(resetGame(true));
     setOpponentState(null);
     setOpponentFinished(null);
@@ -371,6 +392,8 @@ export default function RacingGame() {
             carStyle={carStyle}
             totalLaps={TOTAL_LAPS}
             carSettings={carSettings}
+            isPaused={isPaused}
+            timeOfDay={timeOfDay}
             onGameStateUpdate={handleGameStateUpdate}
             onPositionUpdate={handlePositionUpdate}
             opponent={opponent}
@@ -378,7 +401,24 @@ export default function RacingGame() {
         </div>
       </Suspense>
 
-      <HUD gameState={gameState} onExit={goMenu} />
+      <HUD gameState={gameState} isPaused={isPaused} onPause={togglePause} onExit={goMenu} />
+
+      {/* ── PAUSE OVERLAY ─────────────────────────────── */}
+      {screen === "racing" && isPaused && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+          <div className="relative bg-gray-900/90 border border-white/20 rounded-3xl px-12 py-10 shadow-2xl flex flex-col items-center gap-5 min-w-72">
+            <div className="text-4xl font-black text-white tracking-widest">⏸ PAUSED</div>
+            <p className="text-white/50 text-sm">Press Esc or tap Resume to continue</p>
+            <button onClick={togglePause} className="btn-primary w-52">
+              ▶ Resume
+            </button>
+            <button onClick={goMenu} className="btn-ghost w-52 text-sm text-white/60">
+              ✕ Exit Race
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── MENU ─────────────────────────────────────── */}
       {screen === "menu" && (
@@ -485,6 +525,31 @@ export default function RacingGame() {
                   <span className="block text-xs text-white/40 font-normal">{CAR_STYLES[s].description}</span>
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Time of day */}
+          <div className="mb-4">
+            <p className="text-white/60 text-xs uppercase tracking-widest mb-2">Lighting</p>
+            <div className="flex gap-2 justify-center">
+              {(["day", "dusk", "night"] as TimeOfDay[]).map((t) => {
+                const icons: Record<TimeOfDay, string> = { day: "☀️", dusk: "🌆", night: "🌙" };
+                const labels: Record<TimeOfDay, string> = { day: "Day", dusk: "Dusk", night: "Night" };
+                return (
+                  <button
+                    key={t}
+                    onClick={() => setTimeOfDay(t)}
+                    className={`px-4 py-2 rounded-xl text-sm font-bold border-2 transition-all ${
+                      timeOfDay === t
+                        ? "bg-yellow-400/20 border-yellow-400 text-yellow-300"
+                        : "bg-white/5 border-white/15 text-white/60 hover:border-white/30"
+                    }`}
+                  >
+                    <span className="text-lg block mb-0.5">{icons[t]}</span>
+                    {labels[t]}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

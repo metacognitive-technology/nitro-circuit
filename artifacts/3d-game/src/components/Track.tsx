@@ -266,10 +266,155 @@ function Decorations({ seed }: { seed: number }) {
   );
 }
 
+// ── Pit Stop ─────────────────────────────────────────────────────────────────
+// A pit lane complex positioned to the right of the start/finish line.
+// Player 1 stall = yellow, Player 2 stall = blue.
+
+const PLAYER_COLORS = ["#f6c90e", "#4488ff"];
+
+function PitStop({ trackConfig }: { trackConfig: TrackConfig }) {
+  const { finishLine } = trackConfig;
+
+  // forward direction of travel, side = right of track (same as track geometry)
+  const fwd = finishLine.normal.clone().normalize();
+  const up = new THREE.Vector3(0, 1, 0);
+  const side = new THREE.Vector3().crossVectors(fwd, up).normalize(); // right of track
+
+  // Pit complex rotated so local +Z = fwd, local +X = side
+  const yaw = Math.atan2(fwd.x, fwd.z);
+
+  // Reference center: finish line, shifted to right side of track
+  // In local (group) space everything is axis-aligned.
+  // Local X: across track (positive = right / inward into pit area)
+  // Local Z: along track (negative = before finish, positive = after)
+
+  const pitLaneStart = -60;   // Z: pit lane starts 60u before finish
+  const pitLaneEnd   = 15;    // Z: pit lane ends 15u after finish
+  const pitLaneLen   = pitLaneEnd - pitLaneStart;
+
+  const halfTrack   = TRACK_WIDTH / 2;   // = 14
+  const wallX       = halfTrack + 0.5;   // pit wall inner edge, right side
+  const laneWidth   = 14;                // width of pit lane
+  const buildingX   = wallX + laneWidth; // front face of building
+  const buildingD   = 14;                // building depth (away from track)
+  const roofH       = 6.5;              // top of garage roof
+  const boxLen      = pitLaneLen / 2;    // each pit box along Z
+
+  const geoMemo = useMemo(() => {
+    // Pit lane asphalt surface
+    const lane = new THREE.PlaneGeometry(laneWidth, pitLaneLen);
+    lane.rotateX(-Math.PI / 2);
+    lane.translate(wallX + laneWidth / 2, 0.03, pitLaneStart + pitLaneLen / 2);
+    return lane;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Position group at the finish line center
+  const groupPos: [number, number, number] = [
+    finishLine.center.x,
+    finishLine.center.y,
+    finishLine.center.z,
+  ];
+
+  return (
+    <group position={groupPos} rotation={[0, yaw, 0]}>
+
+      {/* ── Pit lane asphalt ── */}
+      <mesh geometry={geoMemo} receiveShadow>
+        <meshStandardMaterial color="#2a2a35" roughness={0.9} />
+      </mesh>
+
+      {/* ── Pit wall (concrete barrier) ── */}
+      <mesh position={[wallX, 0.8, pitLaneStart + pitLaneLen / 2]} castShadow receiveShadow>
+        <boxGeometry args={[0.6, 1.6, pitLaneLen]} />
+        <meshStandardMaterial color="#c8c8c8" roughness={0.85} />
+      </mesh>
+
+      {/* ── Main building back wall ── */}
+      <mesh position={[buildingX + buildingD, roofH / 2, pitLaneStart + pitLaneLen / 2]} castShadow receiveShadow>
+        <boxGeometry args={[0.6, roofH, pitLaneLen + 2]} />
+        <meshStandardMaterial color="#e8e0d8" roughness={0.8} />
+      </mesh>
+
+      {/* ── Roof ── */}
+      <mesh position={[buildingX + buildingD / 2, roofH, pitLaneStart + pitLaneLen / 2]} receiveShadow>
+        <boxGeometry args={[buildingD, 0.5, pitLaneLen + 2]} />
+        <meshStandardMaterial color="#556677" roughness={0.7} metalness={0.2} />
+      </mesh>
+
+      {/* ── Canopy (overhang toward track) ── */}
+      <mesh position={[buildingX - 4, roofH - 0.3, pitLaneStart + pitLaneLen / 2]}>
+        <boxGeometry args={[8, 0.3, pitLaneLen + 2]} />
+        <meshStandardMaterial color="#445566" roughness={0.6} metalness={0.3} />
+      </mesh>
+      {/* Canopy pillars */}
+      {[pitLaneStart + 5, pitLaneStart + pitLaneLen / 2, pitLaneEnd - 5].map((z, i) => (
+        <mesh key={i} position={[buildingX - 0.3, roofH / 2 - 0.5, z]} castShadow>
+          <cylinderGeometry args={[0.25, 0.25, roofH - 1, 8]} />
+          <meshStandardMaterial color="#888888" metalness={0.7} roughness={0.3} />
+        </mesh>
+      ))}
+
+      {/* ── Pit boxes: P1 and P2 ── */}
+      {PLAYER_COLORS.map((color, pi) => {
+        const boxZ = pitLaneStart + pi * boxLen + boxLen / 2;
+        return (
+          <group key={pi}>
+            {/* Colored floor stripe */}
+            <mesh position={[wallX + laneWidth / 2, 0.04, boxZ]}>
+              <boxGeometry args={[laneWidth - 0.5, 0.04, boxLen - 1]} />
+              <meshStandardMaterial color={color} roughness={0.7} opacity={0.35} transparent />
+            </mesh>
+            {/* Garage bay divider (thin wall between boxes) */}
+            {pi === 0 && (
+              <mesh position={[buildingX + buildingD / 2, roofH / 2, pitLaneStart + boxLen]} castShadow>
+                <boxGeometry args={[buildingD, roofH, 0.3]} />
+                <meshStandardMaterial color="#cccccc" roughness={0.8} />
+              </mesh>
+            )}
+            {/* Garage opening dark mesh (simulates open door) */}
+            <mesh position={[buildingX + 0.15, roofH / 2 - 1, boxZ]}>
+              <boxGeometry args={[0.2, roofH - 2, boxLen - 2]} />
+              <meshStandardMaterial color="#111111" roughness={1} />
+            </mesh>
+            {/* Player number pillar color band */}
+            <mesh position={[buildingX - 0.2, 3.5, pitLaneStart + pi * boxLen + 2]} castShadow>
+              <boxGeometry args={[0.5, 1.5, 4]} />
+              <meshStandardMaterial color={color} roughness={0.5} emissive={color} emissiveIntensity={0.3} />
+            </mesh>
+            {/* Equipment: tyre stack */}
+            {[0, 1, 2].map((ti) => (
+              <mesh key={ti} position={[buildingX + 1 + ti * 0.7, 0.5 + ti * 0.4, boxZ + boxLen / 2 - 3]} castShadow>
+                <torusGeometry args={[0.55, 0.22, 6, 12]} />
+                <meshStandardMaterial color="#222222" roughness={0.95} />
+              </mesh>
+            ))}
+            {/* Fuel rig barrel */}
+            <mesh position={[buildingX + 2, 0.8, boxZ - boxLen / 2 + 3]} castShadow>
+              <cylinderGeometry args={[0.4, 0.4, 1.6, 10]} />
+              <meshStandardMaterial color={color} roughness={0.6} />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* ── "PIT LANE" marker on pit lane surface ── */}
+      <mesh position={[wallX + laneWidth / 2, 0.05, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <boxGeometry args={[pitLaneLen * 0.4, 0.02, 2.5]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.6} opacity={0.5} transparent />
+      </mesh>
+
+    </group>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 interface TrackProps {
   trackConfig: TrackConfig;
   activePads: boolean[];
   seed: number;
+  timeOfDay?: string;
 }
 
 export default function Track({ trackConfig, activePads, seed }: TrackProps) {
@@ -280,6 +425,7 @@ export default function Track({ trackConfig, activePads, seed }: TrackProps) {
       <FinishLine trackConfig={trackConfig} />
       <BoostPads trackConfig={trackConfig} activePads={activePads} />
       <Decorations seed={seed} />
+      <PitStop trackConfig={trackConfig} />
     </>
   );
 }

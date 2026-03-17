@@ -8,7 +8,6 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}.${ms.toString().padStart(2, "0")}`;
 }
 
-// Dispatches a synthetic keyboard event so touch buttons feed into useKeyboardControls
 function dispatchKey(code: string, type: "keydown" | "keyup") {
   window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
 }
@@ -60,20 +59,21 @@ function TouchBtn({ keyCode, children, className = "" }: TouchBtnProps) {
 
 interface HUDProps {
   gameState: GameState;
+  isPaused: boolean;
+  onPause: () => void;
   onExit?: () => void;
 }
 
-export default function HUD({ gameState, onExit }: HUDProps) {
+export default function HUD({ gameState, isPaused, onPause, onExit }: HUDProps) {
   if (!gameState.raceStarted || gameState.raceFinished) return null;
 
-  // MAX_SPEED = 28 units/s → ~154 mph at full throttle
   const speedMph = Math.round(gameState.speed * 5.5);
   const speedPct = Math.min(100, (gameState.speed / 28) * 100);
 
   return (
     <div className="absolute inset-0 pointer-events-none">
 
-      {/* ── Top bar ───────────────────────────────────── */}
+      {/* ── Top bar ───────────────────────────────────────── */}
       <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-6 py-4">
         <div className="bg-black/60 backdrop-blur rounded-xl px-5 py-3 border border-white/10">
           <div className="text-white/60 text-xs font-bold uppercase tracking-widest mb-1">Lap</div>
@@ -103,20 +103,31 @@ export default function HUD({ gameState, onExit }: HUDProps) {
         </div>
       </div>
 
-      {/* ── Exit button (top-right) ───────────────────── */}
-      {onExit && (
-        <div className="absolute top-4 right-4 pointer-events-auto">
+      {/* ── Top-right buttons ─────────────────────────────── */}
+      <div className="absolute top-4 right-4 flex gap-2 pointer-events-auto">
+        {/* Pause button */}
+        <button
+          onClick={onPause}
+          className="bg-black/60 backdrop-blur border border-white/20 text-white/70
+            hover:text-white hover:border-white/50 text-sm font-bold w-10 h-10
+            rounded-lg transition-all flex items-center justify-center"
+          title="Pause (Esc)"
+        >
+          {isPaused ? "▶" : "⏸"}
+        </button>
+        {/* Exit */}
+        {onExit && (
           <button
             onClick={onExit}
             className="bg-black/60 backdrop-blur border border-white/20 text-white/60
               hover:text-white hover:border-white/50 text-xs font-bold px-3 py-2 rounded-lg transition-all"
           >
-            ✕ Exit Race
+            ✕ Exit
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* ── Bottom-right: speedometer ─────────────────── */}
+      {/* ── Bottom-right: speedometer ─────────────────────── */}
       <div className="absolute bottom-6 right-6">
         <div className="bg-black/70 backdrop-blur rounded-2xl p-4 border border-white/10 w-44">
           {gameState.boosting && (
@@ -148,17 +159,15 @@ export default function HUD({ gameState, onExit }: HUDProps) {
         </div>
       </div>
 
-      {/* ── Touch controls ───────────────────────────── */}
+      {/* ── Touch controls ────────────────────────────────── */}
       {/* Steering: bottom-left */}
       <div className="absolute bottom-6 left-6 flex gap-3 pointer-events-auto">
         <TouchBtn keyCode="ArrowLeft" className="w-20 h-20 text-3xl">◀</TouchBtn>
         <TouchBtn keyCode="ArrowRight" className="w-20 h-20 text-3xl">▶</TouchBtn>
       </div>
 
-      {/* Gas + Brake: above speedometer area, centre-bottom-right */}
-      <div className="absolute bottom-6 flex flex-col gap-3 pointer-events-auto"
-        style={{ right: "11.5rem" }}
-      >
+      {/* Gas + Brake: above speedometer area */}
+      <div className="absolute bottom-6 flex flex-col gap-3 pointer-events-auto" style={{ right: "11.5rem" }}>
         <TouchBtn keyCode="ArrowUp" className="w-20 h-20 text-3xl">▲</TouchBtn>
         <TouchBtn keyCode="ArrowDown" className="w-16 h-12 text-xl">▼</TouchBtn>
       </div>

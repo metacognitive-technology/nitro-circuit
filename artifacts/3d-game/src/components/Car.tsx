@@ -27,6 +27,7 @@ export interface CarSettings {
 
 interface CarProps {
   raceStarted: boolean;
+  isPaused: boolean;
   trackConfig: TrackConfig;
   carColor: string;
   carStyle: CarStyle;
@@ -38,6 +39,7 @@ interface CarProps {
 
 export default function Car({
   raceStarted,
+  isPaused,
   trackConfig,
   carColor,
   carStyle,
@@ -71,6 +73,8 @@ export default function Car({
   const wheelBLRef = useRef<THREE.Mesh>(null);
   const wheelBRRef = useRef<THREE.Mesh>(null);
 
+  const isPausedRef = useRef(isPaused);
+  useEffect(() => { isPausedRef.current = isPaused; }, [isPaused]);
   useEffect(() => { trackConfigRef.current = trackConfig; }, [trackConfig]);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
 
@@ -101,7 +105,7 @@ export default function Car({
   }, [raceStarted, trackConfig, camera]);
 
   useFrame((_, delta) => {
-    if (!carRef.current || !raceStarted || raceFinishedRef.current) return;
+    if (!carRef.current || !raceStarted || raceFinishedRef.current || isPausedRef.current) return;
 
     const cfg = trackConfigRef.current;
     const s = settingsRef.current;

@@ -6,7 +6,7 @@ import type { CarSettings } from "./Car";
 import Track from "./Track";
 import OpponentCar from "./OpponentCar";
 import type { TrackConfig } from "@/lib/trackGenerator";
-import type { GameState } from "@/types/game";
+import type { GameState, TimeOfDay } from "@/types/game";
 import type { CarStyle } from "@/lib/gameSocket";
 
 const KEYBOARD_MAP = [
@@ -29,6 +29,34 @@ export interface OpponentInfo {
   finishTime?: number;
 }
 
+// ── Lighting configs per time-of-day ───────────────────────────────
+const LIGHTING = {
+  day: {
+    bg: "#5bb8f5" as const,
+    fog: ["#a0cce8", 1400, 4000] as [string, number, number],
+    ambient: { intensity: 1.4, color: "#ffffff" },
+    sun: { pos: [600, 500, 300] as [number, number, number], intensity: 3.2, color: "#fffce0" },
+    stars: false,
+    moonTint: null as string | null,
+  },
+  dusk: {
+    bg: "#1a0630" as const,
+    fog: ["#4a1a3a", 1000, 3200] as [string, number, number],
+    ambient: { intensity: 0.45, color: "#ff9966" },
+    sun: { pos: [1400, 80, 400] as [number, number, number], intensity: 1.6, color: "#ff5500" },
+    stars: true,
+    moonTint: null as string | null,
+  },
+  night: {
+    bg: "#0f0f1e" as const,
+    fog: ["#0f0f1e", 1200, 3600] as [string, number, number],
+    ambient: { intensity: 0.15, color: "#8899bb" },
+    sun: { pos: [400, 600, 400] as [number, number, number], intensity: 0.35, color: "#aabbdd" },
+    stars: true,
+    moonTint: "#3344ff" as string | null,
+  },
+} satisfies Record<TimeOfDay, unknown>;
+
 interface SceneProps {
   raceStarted: boolean;
   trackConfig: TrackConfig;
@@ -37,23 +65,29 @@ interface SceneProps {
   carStyle: CarStyle;
   totalLaps: number;
   carSettings: CarSettings;
+  isPaused: boolean;
+  timeOfDay: TimeOfDay;
+  opponent: OpponentInfo | null;
   onGameStateUpdate: (update: Partial<GameState>) => void;
   onPositionUpdate?: (x: number, z: number, yaw: number, speed: number, lap: number) => void;
-  opponent: OpponentInfo | null;
 }
 
 function Scene({
   raceStarted, trackConfig, trackSeed, carColor, carStyle,
-  totalLaps, carSettings, onGameStateUpdate, onPositionUpdate, opponent,
+  totalLaps, carSettings, isPaused, timeOfDay,
+  onGameStateUpdate, onPositionUpdate, opponent,
 }: SceneProps) {
+  const L = LIGHTING[timeOfDay];
+
   return (
     <>
-      <color attach="background" args={["#0f0f1e"]} />
-      <fog attach="fog" args={["#0f0f1e", 1200, 3600]} />
-      <ambientLight intensity={0.35} />
+      <color attach="background" args={[L.bg]} />
+      <fog attach="fog" args={L.fog} />
+      <ambientLight intensity={L.ambient.intensity} color={L.ambient.color} />
       <directionalLight
-        position={[400, 600, 400]}
-        intensity={1.7}
+        position={L.sun.pos}
+        intensity={L.sun.intensity}
+        color={L.sun.color}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-near={1}
@@ -63,13 +97,22 @@ function Scene({
         shadow-camera-top={1400}
         shadow-camera-bottom={-1400}
       />
-      <pointLight position={[-480, 320, -480]} intensity={0.5} color="#3344ff" />
-      <Stars radius={1800} depth={600} count={6000} factor={8} />
+      {L.moonTint && (
+        <pointLight position={[-480, 320, -480]} intensity={0.5} color={L.moonTint} />
+      )}
+      {/* Dusk warm fill */}
+      {timeOfDay === "dusk" && (
+        <pointLight position={[800, 60, 200]} intensity={1.2} color="#ff4400" distance={2000} />
+      )}
+      {L.stars && (
+        <Stars radius={1800} depth={600} count={timeOfDay === "night" ? 6000 : 1500} factor={8} />
+      )}
 
       <Track
         trackConfig={trackConfig}
         activePads={trackConfig.boostPads.map(() => true)}
         seed={trackSeed}
+        timeOfDay={timeOfDay}
       />
 
       <Car
@@ -79,6 +122,7 @@ function Scene({
         carStyle={carStyle}
         totalLaps={totalLaps}
         settings={carSettings}
+        isPaused={isPaused}
         onGameStateUpdate={onGameStateUpdate}
         onPositionUpdate={onPositionUpdate}
       />

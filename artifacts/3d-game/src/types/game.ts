@@ -9,3 +9,5 @@ export interface GameState {
   bestLapTime: number | null;
   currentLapTime: number;
 }
+
+export type TimeOfDay = "day" | "dusk" | "night";
