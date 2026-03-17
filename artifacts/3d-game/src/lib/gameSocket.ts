@@ -26,6 +26,9 @@ export type ServerMessage =
   | { type: "opponent_update"; x: number; z: number; yaw: number; speed: number; lap: number }
   | { type: "opponent_finished"; totalTime: number; bestLapTime: number }
   | { type: "opponent_disconnected" }
+  | { type: "hitch_connect" }
+  | { type: "hitch_release" }
+  | { type: "tow_drag"; x: number; z: number; yaw: number }
   | { type: "error"; message: string }
   | { type: "connected" }
   | { type: "disconnected" }

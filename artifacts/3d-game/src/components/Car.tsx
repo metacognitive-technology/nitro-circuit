@@ -17,7 +17,6 @@ enum Controls {
 
 const STEERING_SPEED = 1.8;
 const FRICTION = 14;
-const BOOST_DURATION = 2.5;
 const BOOST_COOLDOWN = 4;
 
 export interface CarSettings {
@@ -34,6 +33,8 @@ interface CarProps {
   carStyle: CarStyle;
   totalLaps: number;
   settings: CarSettings;
+  isHitched: boolean;
+  towedPosRef: React.MutableRefObject<{ x: number; z: number; yaw: number } | null>;
   onGameStateUpdate: (update: Partial<GameState>) => void;
   onPositionUpdate?: (x: number, z: number, yaw: number, speed: number, lap: number) => void;
 }
@@ -46,6 +47,8 @@ export default function Car({
   carStyle,
   totalLaps,
   settings,
+  isHitched,
+  towedPosRef,
   onGameStateUpdate,
   onPositionUpdate,
 }: CarProps) {
@@ -64,6 +67,7 @@ export default function Car({
   const trackConfigRef = useRef(trackConfig);
   const posUpdateThrottleRef = useRef(0);
   const settingsRef = useRef(settings);
+  const isHitchedRef = useRef(isHitched);
 
   const { camera } = useThree();
   const [, getState] = useKeyboardControls<Controls>();
@@ -78,6 +82,7 @@ export default function Car({
   useEffect(() => { isPausedRef.current = isPaused; }, [isPaused]);
   useEffect(() => { trackConfigRef.current = trackConfig; }, [trackConfig]);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
+  useEffect(() => { isHitchedRef.current = isHitched; }, [isHitched]);
 
   useEffect(() => {
     if (raceStarted && carRef.current) {
@@ -111,16 +116,67 @@ export default function Car({
     const cfg = trackConfigRef.current;
     const s = settingsRef.current;
     const dt = Math.min(delta, 0.05);
-    const controls = getState();
-    const boosting = boostTimerRef.current > 0;
 
     elapsedRef.current += dt;
     lapStartRef.current += dt;
+
+    // ── Towed mode: position overridden by tow truck ─────────────
+    if (isHitchedRef.current) {
+      velocityRef.current = 0;
+      boostTimerRef.current = 0;
+
+      const tp = towedPosRef.current;
+      if (tp) {
+        carRef.current.position.x = THREE.MathUtils.lerp(carRef.current.position.x, tp.x, 0.35);
+        carRef.current.position.z = THREE.MathUtils.lerp(carRef.current.position.z, tp.z, 0.35);
+        yawRef.current = THREE.MathUtils.lerp(yawRef.current, tp.yaw, 0.35);
+        carRef.current.rotation.y = yawRef.current;
+      }
+
+      // Lap detection still works while towed
+      const currentSide = finishLineSide(carRef.current.position, cfg);
+      const distToFinish = new THREE.Vector2(
+        carRef.current.position.x - cfg.finishLine.center.x,
+        carRef.current.position.z - cfg.finishLine.center.z,
+      ).length();
+      if (currentSide > 0 && lastFinishSideRef.current < 0 && distToFinish < cfg.finishLine.width) {
+        const newLap = lapRef.current + 1;
+        lapRef.current = newLap;
+        const lapTime = lapStartRef.current;
+        lapStartRef.current = 0;
+        if (bestLapRef.current === null || lapTime < bestLapRef.current) bestLapRef.current = lapTime;
+        if (newLap >= totalLaps) {
+          raceFinishedRef.current = true;
+          audio.stop();
+          onGameStateUpdate({ lap: newLap, raceFinished: true, elapsedTime: elapsedRef.current, bestLapTime: bestLapRef.current, speed: 0, boosting: false });
+          return;
+        }
+        onGameStateUpdate({ lap: newLap, bestLapTime: bestLapRef.current, currentLapTime: 0 });
+      }
+      lastFinishSideRef.current = currentSide;
+
+      // Camera and pos reporting still active
+      const camBack = new THREE.Vector3(Math.sin(yawRef.current) * -26, 11, Math.cos(yawRef.current) * -26);
+      camera.position.lerp(new THREE.Vector3(carRef.current.position.x + camBack.x, carRef.current.position.y + camBack.y, carRef.current.position.z + camBack.z), 0.1);
+      camera.lookAt(carRef.current.position.x, carRef.current.position.y + 1, carRef.current.position.z);
+
+      onGameStateUpdate({ speed: 0, boosting: false, elapsedTime: elapsedRef.current, currentLapTime: lapStartRef.current, lap: lapRef.current, bestLapTime: bestLapRef.current });
+      posUpdateThrottleRef.current += dt;
+      if (posUpdateThrottleRef.current >= 0.05 && onPositionUpdate) {
+        posUpdateThrottleRef.current = 0;
+        onPositionUpdate(carRef.current.position.x, carRef.current.position.z, yawRef.current, 0, lapRef.current);
+      }
+      return;
+    }
+
+    // ── Normal driving physics ────────────────────────────────────
+    const controls = getState();
+    const boosting = boostTimerRef.current > 0;
+
     boostTimerRef.current = Math.max(0, boostTimerRef.current - dt);
     boostCooldownRef.current = boostCooldownRef.current.map((cd) => Math.max(0, cd - dt));
 
     const maxSpd = boosting ? s.maxSpeed * s.boostMultiplier : s.maxSpeed;
-    // Sensitive acceleration and braking — ramp up fast
     const ACCELERATION = s.maxSpeed * 2.2;
     const BRAKE_FORCE  = s.maxSpeed * 3.5;
 
@@ -140,7 +196,6 @@ export default function Car({
       if (controls.right) yawRef.current -= STEERING_SPEED * dt * steerDir;
     }
 
-    // Off-road fully allowed — no boundary push
     carRef.current.position.x += Math.sin(yawRef.current) * velocityRef.current * dt;
     carRef.current.position.z += Math.cos(yawRef.current) * velocityRef.current * dt;
     carRef.current.rotation.y = yawRef.current;
@@ -213,7 +268,6 @@ export default function Car({
     );
     camera.lookAt(carRef.current.position.x, carRef.current.position.y + 1, carRef.current.position.z);
 
-    // Audio update
     audio.update(
       Math.abs(velocityRef.current),
       maxSpd,

@@ -181,6 +181,15 @@ export function setupGameServer(server: Server) {
           break;
         }
 
+        case "hitch_connect":
+        case "hitch_release":
+        case "tow_drag": {
+          if (!currentRoom) return;
+          const opponent = currentRoom.players.find((p) => p.id !== playerId);
+          if (opponent) safeSend(opponent.ws, msg);
+          break;
+        }
+
         case "ping":
           safeSend(ws, { type: "pong" });
           break;

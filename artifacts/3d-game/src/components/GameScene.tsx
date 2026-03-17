@@ -68,6 +68,8 @@ interface SceneProps {
   isPaused: boolean;
   timeOfDay: TimeOfDay;
   opponent: OpponentInfo | null;
+  isHitched: boolean;
+  towedPosRef: React.MutableRefObject<{ x: number; z: number; yaw: number } | null>;
   onGameStateUpdate: (update: Partial<GameState>) => void;
   onPositionUpdate?: (x: number, z: number, yaw: number, speed: number, lap: number) => void;
 }
@@ -76,6 +78,7 @@ function Scene({
   raceStarted, trackConfig, trackSeed, carColor, carStyle,
   totalLaps, carSettings, isPaused, timeOfDay,
   onGameStateUpdate, onPositionUpdate, opponent,
+  isHitched, towedPosRef,
 }: SceneProps) {
   const L = LIGHTING[timeOfDay];
 
@@ -100,7 +103,6 @@ function Scene({
       {L.moonTint && (
         <pointLight position={[-480, 320, -480]} intensity={0.5} color={L.moonTint} />
       )}
-      {/* Dusk warm fill */}
       {timeOfDay === "dusk" && (
         <pointLight position={[800, 60, 200]} intensity={1.2} color="#ff4400" distance={2000} />
       )}
@@ -123,6 +125,8 @@ function Scene({
         totalLaps={totalLaps}
         settings={carSettings}
         isPaused={isPaused}
+        isHitched={isHitched}
+        towedPosRef={towedPosRef}
         onGameStateUpdate={onGameStateUpdate}
         onPositionUpdate={onPositionUpdate}
       />

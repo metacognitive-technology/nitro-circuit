@@ -223,9 +223,20 @@ interface HUDProps {
   trackConfig: TrackConfig;
   playerPosRef: React.MutableRefObject<{ x: number; z: number }>;
   opponentPosRef: React.MutableRefObject<{ x: number; z: number } | null>;
+  carStyle?: string;
+  nearOpponent?: boolean;
+  isTowing?: boolean;
+  isHitched?: boolean;
+  onHitchConnect?: () => void;
+  onHitchRelease?: () => void;
 }
 
-export default function HUD({ gameState, isPaused, onPause, onExit, trackConfig, playerPosRef, opponentPosRef }: HUDProps) {
+export default function HUD({
+  gameState, isPaused, onPause, onExit,
+  trackConfig, playerPosRef, opponentPosRef,
+  carStyle, nearOpponent, isTowing, isHitched,
+  onHitchConnect, onHitchRelease,
+}: HUDProps) {
   if (!gameState.raceStarted || gameState.raceFinished) return null;
 
   const speedMph = Math.round(gameState.speed * 5.5);
@@ -321,6 +332,45 @@ export default function HUD({ gameState, isPaused, onPause, onExit, trackConfig,
           </div>
         </div>
       </div>
+
+      {/* ── Tow hitch controls (center bottom) ── */}
+      {(isHitched || isTowing || (nearOpponent && carStyle === "tow")) && (
+        <div className="absolute bottom-36 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-auto">
+          {isHitched && (
+            <div className="flex items-center gap-2 bg-orange-500/90 backdrop-blur border border-orange-300/50 rounded-2xl px-5 py-3 shadow-lg">
+              <span className="text-2xl">🔗</span>
+              <div>
+                <p className="text-white font-black text-sm leading-none">HITCHED</p>
+                <p className="text-orange-200 text-xs mt-0.5">Engine disabled — being towed</p>
+              </div>
+            </div>
+          )}
+          {isTowing && (
+            <button
+              onClick={onHitchRelease}
+              className="flex items-center gap-2 bg-red-600/90 hover:bg-red-500/90 backdrop-blur border border-red-400/50 rounded-2xl px-5 py-3 shadow-lg transition-colors"
+            >
+              <span className="text-2xl">🔓</span>
+              <div className="text-left">
+                <p className="text-white font-black text-sm leading-none">Release Car</p>
+                <p className="text-red-200 text-xs mt-0.5">Disconnect the tow hitch</p>
+              </div>
+            </button>
+          )}
+          {nearOpponent && carStyle === "tow" && !isTowing && !isHitched && (
+            <button
+              onClick={onHitchConnect}
+              className="flex items-center gap-2 bg-green-600/90 hover:bg-green-500/90 backdrop-blur border border-green-400/50 rounded-2xl px-5 py-3 shadow-lg transition-colors animate-pulse"
+            >
+              <span className="text-2xl">🔗</span>
+              <div className="text-left">
+                <p className="text-white font-black text-sm leading-none">Connect Hitch</p>
+                <p className="text-green-200 text-xs mt-0.5">Attach to nearby car</p>
+              </div>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ── Touch controls ── */}
       <div className="absolute bottom-6 left-6 flex gap-3 pointer-events-auto">

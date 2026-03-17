@@ -191,9 +191,17 @@ export default function RacingGame() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingStart, setPendingStart] = useState(false);
 
-  // Live car positions for the minimap (refs to avoid re-renders)
-  const playerPosRef = useRef<{ x: number; z: number }>({ x: 0, z: 0 });
+  // Live car positions for the minimap + 2s sync (refs avoid re-renders)
+  const playerPosRef = useRef<{ x: number; z: number; yaw: number; speed: number; lap: number }>({ x: 0, z: 0, yaw: 0, speed: 0, lap: 0 });
   const opponentPosRef = useRef<{ x: number; z: number } | null>(null);
+
+  // Tow hitch state
+  const [isTowing, setIsTowing] = useState(false);
+  const [isHitched, setIsHitched] = useState(false);
+  const [nearOpponent, setNearOpponent] = useState(false);
+  const isTowingRef = useRef(false);
+  const hitchedPosRef = useRef<{ x: number; z: number; yaw: number } | null>(null);
+  useEffect(() => { isTowingRef.current = isTowing; }, [isTowing]);
 
   const modeRef = useRef(mode);
   useEffect(() => { modeRef.current = mode; }, [mode]);
@@ -245,7 +253,9 @@ export default function RacingGame() {
 
       gameSocket.on("race_start", () => {
         opponentPosRef.current = null;
-        playerPosRef.current = { x: 0, z: 0 };
+        playerPosRef.current = { x: 0, z: 0, yaw: 0, speed: 0, lap: 0 };
+        setIsTowing(false); isTowingRef.current = false;
+        setIsHitched(false); hitchedPosRef.current = null;
         setGameState(resetGame(true, totalLapsRef.current));
         setOpponentState(null);
         setOpponentFinished(null);
@@ -259,6 +269,19 @@ export default function RacingGame() {
 
       gameSocket.on("opponent_finished", (msg) => {
         setOpponentFinished({ totalTime: msg.totalTime, bestLapTime: msg.bestLapTime });
+      }),
+
+      gameSocket.on("hitch_connect", () => {
+        setIsHitched(true);
+      }),
+
+      gameSocket.on("hitch_release", () => {
+        setIsHitched(false);
+        hitchedPosRef.current = null;
+      }),
+
+      gameSocket.on("tow_drag", (msg) => {
+        hitchedPosRef.current = { x: msg.x, z: msg.z, yaw: msg.yaw };
       }),
 
       gameSocket.on("opponent_disconnected", () => {
@@ -292,11 +315,67 @@ export default function RacingGame() {
   }, []);
 
   const handlePositionUpdate = useCallback((x: number, z: number, yaw: number, speed: number, lap: number) => {
-    playerPosRef.current = { x, z };
+    playerPosRef.current = { x, z, yaw, speed, lap };
     if (modeRef.current !== "solo") {
       gameSocket.send({ type: "player_update", x, z, yaw, speed, lap });
     }
+    if (isTowingRef.current) {
+      const HITCH_LEN = 8;
+      gameSocket.send({
+        type: "tow_drag",
+        x: x - Math.sin(yaw) * HITCH_LEN,
+        z: z - Math.cos(yaw) * HITCH_LEN,
+        yaw,
+      });
+    }
   }, []);
+
+  // ─── Hitch actions ──────────────────────────────────────────────
+  const connectHitch = useCallback(() => {
+    setIsTowing(true);
+    isTowingRef.current = true;
+    gameSocket.send({ type: "hitch_connect" });
+  }, []);
+
+  const releaseHitch = useCallback(() => {
+    setIsTowing(false);
+    isTowingRef.current = false;
+    gameSocket.send({ type: "hitch_release" });
+  }, []);
+
+  // ─── Proximity check: show hitch button when tow truck is close ──
+  useEffect(() => {
+    if (mode === "solo" || carStyle !== "tow") {
+      setNearOpponent(false);
+      return;
+    }
+    const timer = setInterval(() => {
+      if (isTowingRef.current || isHitched) {
+        setNearOpponent(false);
+        return;
+      }
+      const op = opponentPosRef.current;
+      if (op) {
+        const dist = Math.hypot(playerPosRef.current.x - op.x, playerPosRef.current.z - op.z);
+        setNearOpponent(dist < 10);
+      } else {
+        setNearOpponent(false);
+      }
+    }, 200);
+    return () => clearInterval(timer);
+  }, [mode, carStyle, isHitched]);
+
+  // ─── 2-second forced position sync (guarantee) ──────────────────
+  useEffect(() => {
+    if (mode === "solo") return;
+    const timer = setInterval(() => {
+      if (gameState.raceStarted && !gameState.raceFinished) {
+        const p = playerPosRef.current;
+        gameSocket.send({ type: "player_update", x: p.x, z: p.z, yaw: p.yaw, speed: p.speed, lap: p.lap });
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [mode, gameState.raceStarted, gameState.raceFinished]);
 
   // ─── Actions ────────────────────────────────────────────────────
   const goSinglePlayer = () => {
@@ -382,11 +461,16 @@ export default function RacingGame() {
     setJoinCodeInput("");
     setErrorMsg(null);
     setPendingStart(false);
+    setIsTowing(false); isTowingRef.current = false;
+    setIsHitched(false); hitchedPosRef.current = null;
+    setNearOpponent(false);
     setGameState(resetGame(false, totalLaps));
   };
 
   const restartRace = () => {
     setIsPaused(false);
+    setIsTowing(false); isTowingRef.current = false;
+    setIsHitched(false); hitchedPosRef.current = null;
     setGameState(resetGame(true, totalLaps));
     setOpponentState(null);
     setOpponentFinished(null);
@@ -425,6 +509,8 @@ export default function RacingGame() {
             onGameStateUpdate={handleGameStateUpdate}
             onPositionUpdate={handlePositionUpdate}
             opponent={opponent}
+            isHitched={isHitched}
+            towedPosRef={hitchedPosRef}
           />
         </div>
       </Suspense>
@@ -437,6 +523,12 @@ export default function RacingGame() {
         trackConfig={trackConfig}
         playerPosRef={playerPosRef}
         opponentPosRef={opponentPosRef}
+        carStyle={carStyle}
+        nearOpponent={nearOpponent}
+        isTowing={isTowing}
+        isHitched={isHitched}
+        onHitchConnect={connectHitch}
+        onHitchRelease={releaseHitch}
       />
 
       {/* ── PAUSE OVERLAY ─────────────────────────────── */}
