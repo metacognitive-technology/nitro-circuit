@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef, Suspense, useMemo } from "rea
 import * as THREE from "three";
 import GameScene from "@/components/GameScene";
 import type { OpponentInfo, OpponentState } from "@/components/GameScene";
+import type { CarSettings } from "@/components/Car";
 import HUD from "@/components/HUD";
 import { generateDefaultTrack, generateRandomTrack } from "@/lib/trackGenerator";
 import type { TrackConfig } from "@/lib/trackGenerator";
@@ -133,17 +134,26 @@ export default function RacingGame() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [mode, setMode] = useState<Mode>("solo");
 
+  // Car customization
+  const [carColor, setCarColor] = useState("#e53e3e");
+  const [carStyle, setCarStyle] = useState<CarStyle>("formula");
+
+  // Race settings (declared before trackConfig so useMemo can depend on them)
+  const [boostPadCount, setBoostPadCount] = useState(6);
+  const [maxSpeed, setMaxSpeed] = useState(35);
+  const [boostMultiplier, setBoostMultiplier] = useState(1.8);
+  const carSettings: CarSettings = useMemo(
+    () => ({ maxSpeed, boostMultiplier }),
+    [maxSpeed, boostMultiplier],
+  );
+
   // Track
   const [isRandomTrack, setIsRandomTrack] = useState(false);
   const [trackSeed, setTrackSeed] = useState(DEFAULT_SEED);
   const trackConfig = useMemo(
-    () => (isRandomTrack ? generateRandomTrack(trackSeed) : generateDefaultTrack()),
-    [isRandomTrack, trackSeed],
+    () => (isRandomTrack ? generateRandomTrack(trackSeed, boostPadCount) : generateDefaultTrack(boostPadCount)),
+    [isRandomTrack, trackSeed, boostPadCount],
   );
-
-  // Car customization
-  const [carColor, setCarColor] = useState("#e53e3e");
-  const [carStyle, setCarStyle] = useState<CarStyle>("formula");
 
   // Game state
   const [gameState, setGameState] = useState<GameState>(resetGame(false));
@@ -360,6 +370,7 @@ export default function RacingGame() {
             carColor={carColor}
             carStyle={carStyle}
             totalLaps={TOTAL_LAPS}
+            carSettings={carSettings}
             onGameStateUpdate={handleGameStateUpdate}
             onPositionUpdate={handlePositionUpdate}
             opponent={opponent}
@@ -476,6 +487,58 @@ export default function RacingGame() {
               ))}
             </div>
           </div>
+
+          {/* Race settings — solo + host only */}
+          {mode !== "join" && (
+            <div className="mb-4 w-72 mx-auto">
+              <p className="text-white/60 text-xs uppercase tracking-widest mb-3">Race Settings</p>
+              <div className="space-y-3">
+
+                {/* Max Speed */}
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-white/60">Max Speed</span>
+                    <span className="text-yellow-400 font-bold font-mono">{Math.round(maxSpeed * 5.5)} mph</span>
+                  </div>
+                  <input type="range" min={10} max={70} step={1} value={maxSpeed}
+                    onChange={(e) => setMaxSpeed(Number(e.target.value))}
+                    className="w-full accent-yellow-400 cursor-pointer" />
+                  <div className="flex justify-between text-xs text-white/25 mt-0.5">
+                    <span>55 mph</span><span>385 mph</span>
+                  </div>
+                </div>
+
+                {/* Boost Power */}
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-white/60">Boost Power</span>
+                    <span className="text-yellow-400 font-bold font-mono">{boostMultiplier.toFixed(1)}×</span>
+                  </div>
+                  <input type="range" min={1.2} max={3.0} step={0.1} value={boostMultiplier}
+                    onChange={(e) => setBoostMultiplier(Number(e.target.value))}
+                    className="w-full accent-yellow-400 cursor-pointer" />
+                  <div className="flex justify-between text-xs text-white/25 mt-0.5">
+                    <span>1.2× mild</span><span>3.0× insane</span>
+                  </div>
+                </div>
+
+                {/* Boost Pad Count */}
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-white/60">Boost Pads on Track</span>
+                    <span className="text-yellow-400 font-bold font-mono">{boostPadCount}</span>
+                  </div>
+                  <input type="range" min={1} max={12} step={1} value={boostPadCount}
+                    onChange={(e) => setBoostPadCount(Number(e.target.value))}
+                    className="w-full accent-yellow-400 cursor-pointer" />
+                  <div className="flex justify-between text-xs text-white/25 mt-0.5">
+                    <span>1 rare</span><span>12 everywhere</span>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          )}
 
           {/* Host track selector + minimap */}
           {mode === "host" && (

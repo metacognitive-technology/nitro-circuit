@@ -2,6 +2,7 @@ import { Canvas } from "@react-three/fiber";
 import { KeyboardControls, Stars } from "@react-three/drei";
 import * as THREE from "three";
 import Car from "./Car";
+import type { CarSettings } from "./Car";
 import Track from "./Track";
 import OpponentCar from "./OpponentCar";
 import type { TrackConfig } from "@/lib/trackGenerator";
@@ -10,17 +11,13 @@ import type { CarStyle } from "@/lib/gameSocket";
 
 const KEYBOARD_MAP = [
   { name: "forward", keys: ["ArrowUp", "KeyW"] },
-  { name: "back", keys: ["ArrowDown", "KeyS"] },
-  { name: "left", keys: ["ArrowLeft", "KeyA"] },
-  { name: "right", keys: ["ArrowRight", "KeyD"] },
+  { name: "back",    keys: ["ArrowDown", "KeyS"] },
+  { name: "left",    keys: ["ArrowLeft", "KeyA"] },
+  { name: "right",   keys: ["ArrowRight", "KeyD"] },
 ];
 
 export interface OpponentState {
-  x: number;
-  z: number;
-  yaw: number;
-  speed: number;
-  lap: number;
+  x: number; z: number; yaw: number; speed: number; lap: number;
 }
 
 export interface OpponentInfo {
@@ -39,41 +36,35 @@ interface SceneProps {
   carColor: string;
   carStyle: CarStyle;
   totalLaps: number;
+  carSettings: CarSettings;
   onGameStateUpdate: (update: Partial<GameState>) => void;
   onPositionUpdate?: (x: number, z: number, yaw: number, speed: number, lap: number) => void;
   opponent: OpponentInfo | null;
 }
 
 function Scene({
-  raceStarted,
-  trackConfig,
-  trackSeed,
-  carColor,
-  carStyle,
-  totalLaps,
-  onGameStateUpdate,
-  onPositionUpdate,
-  opponent,
+  raceStarted, trackConfig, trackSeed, carColor, carStyle,
+  totalLaps, carSettings, onGameStateUpdate, onPositionUpdate, opponent,
 }: SceneProps) {
   return (
     <>
       <color attach="background" args={["#0f0f1e"]} />
-      <fog attach="fog" args={["#0f0f1e", 600, 1800]} />
+      <fog attach="fog" args={["#0f0f1e", 1200, 3600]} />
       <ambientLight intensity={0.35} />
       <directionalLight
-        position={[200, 320, 200]}
+        position={[400, 600, 400]}
         intensity={1.7}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-near={1}
-        shadow-camera-far={2000}
-        shadow-camera-left={-700}
-        shadow-camera-right={700}
-        shadow-camera-top={700}
-        shadow-camera-bottom={-700}
+        shadow-camera-far={4000}
+        shadow-camera-left={-1400}
+        shadow-camera-right={1400}
+        shadow-camera-top={1400}
+        shadow-camera-bottom={-1400}
       />
-      <pointLight position={[-240, 160, -240]} intensity={0.5} color="#3344ff" />
-      <Stars radius={900} depth={300} count={5000} factor={6} />
+      <pointLight position={[-480, 320, -480]} intensity={0.5} color="#3344ff" />
+      <Stars radius={1800} depth={600} count={6000} factor={8} />
 
       <Track
         trackConfig={trackConfig}
@@ -87,6 +78,7 @@ function Scene({
         carColor={carColor}
         carStyle={carStyle}
         totalLaps={totalLaps}
+        settings={carSettings}
         onGameStateUpdate={onGameStateUpdate}
         onPositionUpdate={onPositionUpdate}
       />

@@ -1,4 +1,4 @@
-export type CarStyle = "formula" | "muscle" | "buggy" | "van";
+export type CarStyle = "formula" | "muscle" | "buggy" | "van" | "sport" | "truck" | "kart" | "pickup";
 
 export interface CarConfig {
   color: string;

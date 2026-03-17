@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export const TRACK_WIDTH = 28; // doubled from 14
+export const TRACK_WIDTH = 28;
 
 export interface BoostPad {
   position: THREE.Vector3;
@@ -22,7 +22,6 @@ export interface TrackConfig {
   startYaw: number;
 }
 
-// Seeded pseudo-random number generator (Mulberry32)
 function seededRandom(seed: number) {
   let s = seed;
   return () => {
@@ -34,36 +33,36 @@ function seededRandom(seed: number) {
   };
 }
 
-export function generateDefaultTrack(): TrackConfig {
-  // Original coords × 4
+export function generateDefaultTrack(boostPadCount = 6): TrackConfig {
+  // 8× the original (4× from last update × 2× for "twice as long")
   const waypoints = [
-    new THREE.Vector3(0, 0, -160),
-    new THREE.Vector3(80, 0, -220),
-    new THREE.Vector3(180, 0, -200),
-    new THREE.Vector3(240, 0, -140),
-    new THREE.Vector3(260, 0, -60),
-    new THREE.Vector3(260, 0, 60),
-    new THREE.Vector3(240, 0, 140),
-    new THREE.Vector3(180, 0, 200),
-    new THREE.Vector3(80, 0, 220),
-    new THREE.Vector3(0, 0, 160),
-    new THREE.Vector3(-80, 0, 220),
-    new THREE.Vector3(-180, 0, 200),
-    new THREE.Vector3(-240, 0, 140),
-    new THREE.Vector3(-260, 0, 60),
-    new THREE.Vector3(-260, 0, -60),
-    new THREE.Vector3(-240, 0, -140),
-    new THREE.Vector3(-180, 0, -200),
-    new THREE.Vector3(-80, 0, -220),
+    new THREE.Vector3(0, 0, -320),
+    new THREE.Vector3(160, 0, -440),
+    new THREE.Vector3(360, 0, -400),
+    new THREE.Vector3(480, 0, -280),
+    new THREE.Vector3(520, 0, -120),
+    new THREE.Vector3(520, 0, 120),
+    new THREE.Vector3(480, 0, 280),
+    new THREE.Vector3(360, 0, 400),
+    new THREE.Vector3(160, 0, 440),
+    new THREE.Vector3(0, 0, 320),
+    new THREE.Vector3(-160, 0, 440),
+    new THREE.Vector3(-360, 0, 400),
+    new THREE.Vector3(-480, 0, 280),
+    new THREE.Vector3(-520, 0, 120),
+    new THREE.Vector3(-520, 0, -120),
+    new THREE.Vector3(-480, 0, -280),
+    new THREE.Vector3(-360, 0, -400),
+    new THREE.Vector3(-160, 0, -440),
   ];
-  return buildTrackConfig(waypoints);
+  return buildTrackConfig(waypoints, boostPadCount);
 }
 
-export function generateRandomTrack(seed: number): TrackConfig {
+export function generateRandomTrack(seed: number, boostPadCount = 6): TrackConfig {
   const rand = seededRandom(seed);
 
-  const numPoints = Math.floor(rand() * 5) + 8; // 8–12 points
-  const baseRadius = 160 + rand() * 80; // 4× original (40–60 → 160–240)
+  const numPoints = Math.floor(rand() * 5) + 8;
+  const baseRadius = 320 + rand() * 160; // 8× original
 
   const angles: number[] = [];
   angles.push(-Math.PI / 2);
@@ -72,18 +71,14 @@ export function generateRandomTrack(seed: number): TrackConfig {
   }
 
   const waypoints = angles.map((angle) => {
-    const radial = baseRadius + (rand() - 0.3) * 100; // 4× original variation
-    return new THREE.Vector3(
-      Math.cos(angle) * radial,
-      0,
-      Math.sin(angle) * radial,
-    );
+    const radial = baseRadius + (rand() - 0.3) * 200;
+    return new THREE.Vector3(Math.cos(angle) * radial, 0, Math.sin(angle) * radial);
   });
 
-  return buildTrackConfig(waypoints);
+  return buildTrackConfig(waypoints, boostPadCount);
 }
 
-function buildTrackConfig(waypoints: THREE.Vector3[]): TrackConfig {
+function buildTrackConfig(waypoints: THREE.Vector3[], padCount: number): TrackConfig {
   const curve = new THREE.CatmullRomCurve3(
     [...waypoints, waypoints[0]],
     true,
@@ -103,24 +98,19 @@ function buildTrackConfig(waypoints: THREE.Vector3[]): TrackConfig {
     width: TRACK_WIDTH * 0.9,
   };
 
-  // Start position: behind the finish line
   const startPosition = finishCenter.clone().addScaledVector(tangentAtStart, -10);
   startPosition.y = 0.5;
 
   const startYaw = Math.atan2(tangentAtStart.x, tangentAtStart.z);
 
-  // 6 boost pads spread across the course (more pads for bigger track)
   const boostPads: BoostPad[] = [];
-  const padCount = 6;
-  for (let i = 0; i < padCount; i++) {
-    const t = (i + 0.5) / padCount;
+  const count = Math.max(1, padCount);
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
     const pt = curve.getPoint(t);
     const tan = curve.getTangent(t).normalize();
     const yaw = Math.atan2(tan.x, tan.z);
-    boostPads.push({
-      position: new THREE.Vector3(pt.x, 0.05, pt.z),
-      rotation: yaw,
-    });
+    boostPads.push({ position: new THREE.Vector3(pt.x, 0.05, pt.z), rotation: yaw });
   }
 
   return { waypoints, curve, boostPads, finishLine, startPosition, startYaw };

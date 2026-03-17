@@ -3,10 +3,10 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useKeyboardControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { TrackConfig } from "@/lib/trackGenerator";
-import { TRACK_WIDTH } from "@/lib/trackGenerator";
 import type { GameState } from "@/types/game";
 import CarBody from "./CarBody";
 import type { CarStyle } from "@/lib/gameSocket";
+import { useCarAudio } from "@/lib/useCarAudio";
 
 enum Controls {
   forward = "forward",
@@ -15,15 +15,15 @@ enum Controls {
   right = "right",
 }
 
-const ACCELERATION = 18;
-const BRAKE_FORCE = 30;
-const MAX_SPEED = 28;
-const BOOST_MAX_SPEED = 50;
-const BOOST_ACCELERATION = 45;
 const STEERING_SPEED = 1.8;
-const FRICTION = 12;
+const FRICTION = 14;
 const BOOST_DURATION = 2.5;
 const BOOST_COOLDOWN = 4;
+
+export interface CarSettings {
+  maxSpeed: number;        // units/s, default 35
+  boostMultiplier: number; // how much faster boost is, default 1.8
+}
 
 interface CarProps {
   raceStarted: boolean;
@@ -31,6 +31,7 @@ interface CarProps {
   carColor: string;
   carStyle: CarStyle;
   totalLaps: number;
+  settings: CarSettings;
   onGameStateUpdate: (update: Partial<GameState>) => void;
   onPositionUpdate?: (x: number, z: number, yaw: number, speed: number, lap: number) => void;
 }
@@ -41,6 +42,7 @@ export default function Car({
   carColor,
   carStyle,
   totalLaps,
+  settings,
   onGameStateUpdate,
   onPositionUpdate,
 }: CarProps) {
@@ -58,18 +60,19 @@ export default function Car({
   const wheelRotRef = useRef(0);
   const trackConfigRef = useRef(trackConfig);
   const posUpdateThrottleRef = useRef(0);
+  const settingsRef = useRef(settings);
 
   const { camera } = useThree();
   const [, getState] = useKeyboardControls<Controls>();
+  const audio = useCarAudio();
 
   const wheelFLRef = useRef<THREE.Mesh>(null);
   const wheelFRRef = useRef<THREE.Mesh>(null);
   const wheelBLRef = useRef<THREE.Mesh>(null);
   const wheelBRRef = useRef<THREE.Mesh>(null);
 
-  useEffect(() => {
-    trackConfigRef.current = trackConfig;
-  }, [trackConfig]);
+  useEffect(() => { trackConfigRef.current = trackConfig; }, [trackConfig]);
+  useEffect(() => { settingsRef.current = settings; }, [settings]);
 
   useEffect(() => {
     if (raceStarted && carRef.current) {
@@ -86,20 +89,22 @@ export default function Car({
       boostCooldownRef.current = cfg.boostPads.map(() => 0);
       lastFinishSideRef.current = finishLineSide(carRef.current.position, cfg);
 
-      const backDir = new THREE.Vector3(
-        -Math.sin(cfg.startYaw) * 14,
-        7,
-        -Math.cos(cfg.startYaw) * 14,
+      camera.position.copy(cfg.startPosition).add(
+        new THREE.Vector3(-Math.sin(cfg.startYaw) * 26, 11, -Math.cos(cfg.startYaw) * 26),
       );
-      camera.position.copy(cfg.startPosition).add(backDir);
       camera.lookAt(cfg.startPosition);
+
+      audio.start();
     }
+    return () => { if (!raceStarted) audio.stop(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [raceStarted, trackConfig, camera]);
 
   useFrame((_, delta) => {
     if (!carRef.current || !raceStarted || raceFinishedRef.current) return;
 
     const cfg = trackConfigRef.current;
+    const s = settingsRef.current;
     const dt = Math.min(delta, 0.05);
     const controls = getState();
     const boosting = boostTimerRef.current > 0;
@@ -109,13 +114,15 @@ export default function Car({
     boostTimerRef.current = Math.max(0, boostTimerRef.current - dt);
     boostCooldownRef.current = boostCooldownRef.current.map((cd) => Math.max(0, cd - dt));
 
-    const maxSpd = boosting ? BOOST_MAX_SPEED : MAX_SPEED;
-    const accel = boosting ? BOOST_ACCELERATION : ACCELERATION;
+    const maxSpd = boosting ? s.maxSpeed * s.boostMultiplier : s.maxSpeed;
+    // Sensitive acceleration and braking — ramp up fast
+    const ACCELERATION = s.maxSpeed * 2.2;
+    const BRAKE_FORCE  = s.maxSpeed * 3.5;
 
     if (controls.forward) {
-      velocityRef.current = Math.min(velocityRef.current + accel * dt, maxSpd);
+      velocityRef.current = Math.min(velocityRef.current + ACCELERATION * dt, maxSpd);
     } else if (controls.back) {
-      velocityRef.current = Math.max(velocityRef.current - BRAKE_FORCE * dt, -MAX_SPEED * 0.4);
+      velocityRef.current = Math.max(velocityRef.current - BRAKE_FORCE * dt, -s.maxSpeed * 0.4);
     } else {
       const frict = FRICTION * dt;
       if (Math.abs(velocityRef.current) < frict) velocityRef.current = 0;
@@ -124,25 +131,14 @@ export default function Car({
 
     if (Math.abs(velocityRef.current) > 0.5) {
       const steerDir = velocityRef.current > 0 ? 1 : -1;
-      if (controls.left) yawRef.current += STEERING_SPEED * dt * steerDir;
+      if (controls.left)  yawRef.current += STEERING_SPEED * dt * steerDir;
       if (controls.right) yawRef.current -= STEERING_SPEED * dt * steerDir;
     }
 
+    // Off-road fully allowed — no boundary push
     carRef.current.position.x += Math.sin(yawRef.current) * velocityRef.current * dt;
     carRef.current.position.z += Math.cos(yawRef.current) * velocityRef.current * dt;
     carRef.current.rotation.y = yawRef.current;
-
-    // Track wall push (no hard barriers - soft boundary)
-    const pos = carRef.current.position;
-    const closest = findClosestPoint(pos, cfg.curve);
-    const toCenter = new THREE.Vector3(closest.x - pos.x, 0, closest.z - pos.z);
-    const distToCenter = toCenter.length();
-    if (distToCenter > TRACK_WIDTH / 2 - 1.2) {
-      const push = toCenter.normalize().multiplyScalar(distToCenter - (TRACK_WIDTH / 2 - 1.2));
-      carRef.current.position.x += push.x * 0.5;
-      carRef.current.position.z += push.z * 0.5;
-      velocityRef.current *= 0.7;
-    }
 
     // Lap detection
     const currentSide = finishLineSide(carRef.current.position, cfg);
@@ -160,6 +156,7 @@ export default function Car({
 
       if (newLap >= totalLaps) {
         raceFinishedRef.current = true;
+        audio.stop();
         onGameStateUpdate({
           lap: newLap,
           raceFinished: true,
@@ -188,7 +185,7 @@ export default function Car({
       }
     }
 
-    // Wheel animation
+    // Wheel spin
     wheelRotRef.current += velocityRef.current * dt * 0.5;
     if (wheelFLRef.current) wheelFLRef.current.rotation.x = wheelRotRef.current;
     if (wheelFRRef.current) wheelFRRef.current.rotation.x = wheelRotRef.current;
@@ -209,15 +206,19 @@ export default function Car({
       ),
       0.1,
     );
-    camera.lookAt(
-      carRef.current.position.x,
-      carRef.current.position.y + 1,
-      carRef.current.position.z,
+    camera.lookAt(carRef.current.position.x, carRef.current.position.y + 1, carRef.current.position.z);
+
+    // Audio update
+    audio.update(
+      Math.abs(velocityRef.current),
+      maxSpd,
+      controls.back && velocityRef.current > 0,
+      boosting,
     );
 
     onGameStateUpdate({
       speed: Math.abs(velocityRef.current),
-      boosting: boostTimerRef.current > 0,
+      boosting,
       elapsedTime: elapsedRef.current,
       currentLapTime: lapStartRef.current,
       lap: lapRef.current,
@@ -278,18 +279,4 @@ export default function Car({
 function finishLineSide(pos: THREE.Vector3, cfg: TrackConfig): number {
   const toPos = new THREE.Vector3(pos.x - cfg.finishLine.center.x, 0, pos.z - cfg.finishLine.center.z);
   return toPos.dot(cfg.finishLine.normal);
-}
-
-function findClosestPoint(pos: THREE.Vector3, curve: THREE.CatmullRomCurve3): THREE.Vector3 {
-  let minDist = Infinity;
-  let closest = new THREE.Vector3();
-  for (let i = 0; i <= 200; i++) {
-    const p = curve.getPoint(i / 200);
-    const d = (pos.x - p.x) ** 2 + (pos.z - p.z) ** 2;
-    if (d < minDist) {
-      minDist = d;
-      closest = p;
-    }
-  }
-  return closest;
 }
