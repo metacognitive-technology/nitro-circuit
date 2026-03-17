@@ -18,6 +18,11 @@ interface Room {
   trackIsRandom: boolean;
   trackSeed: number;
   timeOfDay: string;
+  boostPadCount: number;
+  maxSpeed: number;
+  boostMultiplier: number;
+  boostDuration: number;
+  totalLaps: number;
   raceStarted: boolean;
   createdAt: number;
 }
@@ -74,6 +79,11 @@ export function setupGameServer(server: Server) {
             trackIsRandom: !!(msg.trackIsRandom as boolean),
             trackSeed: (msg.trackSeed as number) || 0,
             timeOfDay: (msg.timeOfDay as string) || "day",
+            boostPadCount: Number(msg.boostPadCount) || 6,
+            maxSpeed: Number(msg.maxSpeed) || 35,
+            boostMultiplier: Number(msg.boostMultiplier) || 1.8,
+            boostDuration: Number(msg.boostDuration) || 2.5,
+            totalLaps: Number(msg.totalLaps) || 3,
             raceStarted: false,
             createdAt: Date.now(),
           };
@@ -115,6 +125,11 @@ export function setupGameServer(server: Server) {
             trackIsRandom: room.trackIsRandom,
             trackSeed: room.trackSeed,
             timeOfDay: room.timeOfDay,
+            boostPadCount: room.boostPadCount,
+            maxSpeed: room.maxSpeed,
+            boostMultiplier: room.boostMultiplier,
+            boostDuration: room.boostDuration,
+            totalLaps: room.totalLaps,
             hostCar: { color: room.players[0].car.color, style: room.players[0].car.style },
           });
 

@@ -7,7 +7,20 @@ export interface CarConfig {
 
 export type ServerMessage =
   | { type: "room_created"; code: string }
-  | { type: "room_joined"; code: string; playerId: 1; trackIsRandom: boolean; trackSeed: number; hostCar: CarConfig; timeOfDay: string }
+  | {
+      type: "room_joined";
+      code: string;
+      playerId: 1;
+      trackIsRandom: boolean;
+      trackSeed: number;
+      hostCar: CarConfig;
+      timeOfDay: string;
+      boostPadCount: number;
+      maxSpeed: number;
+      boostMultiplier: number;
+      boostDuration: number;
+      totalLaps: number;
+    }
   | { type: "player_joined"; car: CarConfig }
   | { type: "race_start" }
   | { type: "opponent_update"; x: number; z: number; yaw: number; speed: number; lap: number }

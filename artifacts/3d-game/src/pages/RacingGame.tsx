@@ -17,7 +17,7 @@ type Screen = "menu" | "customize" | "lobby" | "racing" | "finished";
 type Mode = "solo" | "host" | "join";
 
 const DEFAULT_SEED = 0;
-const TOTAL_LAPS = 3;
+const DEFAULT_TOTAL_LAPS = 3;
 
 function formatTime(s: number): string {
   const m = Math.floor(s / 60);
@@ -26,9 +26,9 @@ function formatTime(s: number): string {
   return `${m}:${ss.toString().padStart(2, "0")}.${ms.toString().padStart(2, "0")}`;
 }
 
-const resetGame = (started: boolean): GameState => ({
+const resetGame = (started: boolean, totalLaps: number = DEFAULT_TOTAL_LAPS): GameState => ({
   lap: 0,
-  totalLaps: TOTAL_LAPS,
+  totalLaps,
   speed: 0,
   boosting: false,
   raceStarted: started,
@@ -139,6 +139,7 @@ export default function RacingGame() {
   const [carStyle, setCarStyle] = useState<CarStyle>("formula");
 
   // Race settings (declared before trackConfig so useMemo can depend on them)
+  const [totalLaps, setTotalLaps] = useState(DEFAULT_TOTAL_LAPS);
   const [boostPadCount, setBoostPadCount] = useState(6);
   const [maxSpeed, setMaxSpeed] = useState(35);
   const [boostMultiplier, setBoostMultiplier] = useState(1.8);
@@ -197,6 +198,9 @@ export default function RacingGame() {
   const modeRef = useRef(mode);
   useEffect(() => { modeRef.current = mode; }, [mode]);
 
+  const totalLapsRef = useRef(totalLaps);
+  useEffect(() => { totalLapsRef.current = totalLaps; }, [totalLaps]);
+
   // Set up WebSocket listeners once
   useEffect(() => {
     const unsubs = [
@@ -226,10 +230,15 @@ export default function RacingGame() {
           setIsRandomTrack(false);
           setTrackSeed(DEFAULT_SEED);
         }
-        // Sync host's lighting choice
+        // Sync all host race settings
         if (msg.timeOfDay === "day" || msg.timeOfDay === "dusk" || msg.timeOfDay === "night") {
           setTimeOfDay(msg.timeOfDay);
         }
+        if (msg.boostPadCount) setBoostPadCount(msg.boostPadCount);
+        if (msg.maxSpeed) setMaxSpeed(msg.maxSpeed);
+        if (msg.boostMultiplier) setBoostMultiplier(msg.boostMultiplier);
+        if (msg.boostDuration) setBoostDuration(msg.boostDuration);
+        if (msg.totalLaps) setTotalLaps(msg.totalLaps);
         setScreen("lobby");
         setErrorMsg(null);
       }),
@@ -237,7 +246,7 @@ export default function RacingGame() {
       gameSocket.on("race_start", () => {
         opponentPosRef.current = null;
         playerPosRef.current = { x: 0, z: 0 };
-        setGameState(resetGame(true));
+        setGameState(resetGame(true, totalLapsRef.current));
         setOpponentState(null);
         setOpponentFinished(null);
         setScreen("racing");
@@ -328,6 +337,11 @@ export default function RacingGame() {
       trackIsRandom: isRandomTrack,
       trackSeed,
       timeOfDay,
+      boostPadCount,
+      maxSpeed,
+      boostMultiplier,
+      boostDuration,
+      totalLaps,
     });
   };
 
@@ -348,7 +362,7 @@ export default function RacingGame() {
 
   const startSolo = () => {
     setIsPaused(false);
-    setGameState(resetGame(true));
+    setGameState(resetGame(true, totalLaps));
     setScreen("racing");
   };
 
@@ -368,12 +382,12 @@ export default function RacingGame() {
     setJoinCodeInput("");
     setErrorMsg(null);
     setPendingStart(false);
-    setGameState(resetGame(false));
+    setGameState(resetGame(false, totalLaps));
   };
 
   const restartRace = () => {
     setIsPaused(false);
-    setGameState(resetGame(true));
+    setGameState(resetGame(true, totalLaps));
     setOpponentState(null);
     setOpponentFinished(null);
     setScreen("racing");
@@ -404,7 +418,7 @@ export default function RacingGame() {
             trackSeed={isRandomTrack ? trackSeed : 42}
             carColor={carColor}
             carStyle={carStyle}
-            totalLaps={TOTAL_LAPS}
+            totalLaps={totalLaps}
             carSettings={carSettings}
             isPaused={isPaused}
             timeOfDay={timeOfDay}
@@ -580,6 +594,20 @@ export default function RacingGame() {
             <div className="mb-4 w-72 mx-auto">
               <p className="text-white/60 text-xs uppercase tracking-widest mb-3">Race Settings</p>
               <div className="space-y-3">
+
+                {/* Number of Laps */}
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-white/60">Laps per Race</span>
+                    <span className="text-yellow-400 font-bold font-mono">{totalLaps}</span>
+                  </div>
+                  <input type="range" min={1} max={10} step={1} value={totalLaps}
+                    onChange={(e) => setTotalLaps(Number(e.target.value))}
+                    className="w-full accent-yellow-400 cursor-pointer" />
+                  <div className="flex justify-between text-xs text-white/25 mt-0.5">
+                    <span>1 lap sprint</span><span>10 lap epic</span>
+                  </div>
+                </div>
 
                 {/* Max Speed */}
                 <div>
@@ -767,6 +795,27 @@ export default function RacingGame() {
               <h2 className="text-3xl font-black text-yellow-400 mb-2">Joined Room</h2>
               <div className="bg-white/10 border border-white/20 rounded-2xl px-8 py-3 mb-3 inline-block">
                 <p className="text-3xl font-black text-white tracking-widest font-mono">{roomCode}</p>
+              </div>
+
+              {/* Host settings summary */}
+              <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 mb-3 text-left max-w-xs mx-auto">
+                <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Host Race Settings</p>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                  <span className="text-white/50">Laps</span>
+                  <span className="text-yellow-400 font-bold font-mono">{totalLaps}</span>
+                  <span className="text-white/50">Max Speed</span>
+                  <span className="text-yellow-400 font-bold font-mono">{Math.round(maxSpeed * 5.5)} mph</span>
+                  <span className="text-white/50">Boost Power</span>
+                  <span className="text-yellow-400 font-bold font-mono">{boostMultiplier.toFixed(1)}×</span>
+                  <span className="text-white/50">Boost Duration</span>
+                  <span className="text-yellow-400 font-bold font-mono">{boostDuration.toFixed(1)}s</span>
+                  <span className="text-white/50">Boost Pads</span>
+                  <span className="text-yellow-400 font-bold font-mono">{boostPadCount}</span>
+                  <span className="text-white/50">Lighting</span>
+                  <span className="text-yellow-400 font-bold font-mono capitalize">{timeOfDay}</span>
+                  <span className="text-white/50">Track</span>
+                  <span className="text-yellow-400 font-bold font-mono">{isRandomTrack ? "Random" : "Classic"}</span>
+                </div>
               </div>
 
               <div className="flex items-center justify-center gap-4 mb-3">
