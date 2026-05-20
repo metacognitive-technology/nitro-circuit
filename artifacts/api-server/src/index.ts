@@ -2,12 +2,8 @@ import { createServer } from "http";
 import app from "./app";
 import { setupGameServer } from "./gameServer";
 
-const rawPort = process.env["PORT"];
-
-if (!rawPort) {
-  throw new Error("PORT environment variable is required but was not provided.");
-}
-
+// Default to 3004 for VPS deployment; Replit always sets PORT explicitly.
+const rawPort = process.env["PORT"] ?? "3004";
 const port = Number(rawPort);
 
 if (Number.isNaN(port) || port <= 0) {
@@ -17,6 +13,6 @@ if (Number.isNaN(port) || port <= 0) {
 const server = createServer(app);
 setupGameServer(server);
 
-server.listen(port, () => {
-  console.log(`Server listening on port ${port}`);
+server.listen(port, "0.0.0.0", () => {
+  console.log(`[TURBO RACE] Server listening on port ${port}`);
 });
